@@ -1,0 +1,12 @@
+; the zone lab.example.net as a BIND server holds it (the import's fixture)
+$ORIGIN lab.example.net.
+$TTL 300
+@   IN SOA ns1.example.net. admin.example.net. ( 2026112901 3600 600 86400 60 )
+    IN NS  ns1.example.net.
+old          A     192.0.2.50
+www   60     A     192.0.2.7
+wiki  IN     CNAME ao01.example.net.
+@     3600   MX    10 mail
+@            TXT   "v=spf1 " "-all"
+_sip._tcp    SRV   10 5 5060 sip
+@ DNSKEY 257 3 13 AwEAAc

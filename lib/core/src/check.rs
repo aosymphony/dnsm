@@ -177,6 +177,8 @@ pub(crate) mod tests {
         (addr, asked)
     }
 
+    // tests: check record
+    // tests: check zone
     #[test]
     fn every_server_is_asked_and_compared() {
         let (now, _) = name_server(vec!["192.0.2.1"], vec![], 0);
@@ -191,6 +193,8 @@ pub(crate) mod tests {
         assert!(asked.load(Ordering::SeqCst) >= 2);
     }
 
+    // tests: check record
+    // tests: check zone
     #[test]
     fn the_wait_has_a_ceiling() {
         let (never, _) = name_server(vec!["192.0.2.9"], vec![], 0);

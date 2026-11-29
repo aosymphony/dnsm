@@ -78,7 +78,7 @@ messages:
     text: "the audit {file} does not verify — line {line} is broken"
   1023:
     severity: I
-    text: "ask for it as the account the change is made as: aoex user request approval --for \"{for}\" --reason '{reason}' — another account holding approve grants it (aoex user grant approval <id>); then again with --approval <id>"
+    text: "ask for it as the account the change is made as: aoex user request approval --for \"{for}\" --reason '{reason}' — another account holding approve grants it (aoex user grant approval <id>); then again with --changes-approval <id>"
   1024:
     severity: W
     text: "an estate without accounts: nobody to ask for four eyes — the changes are made and recorded"

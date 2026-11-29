@@ -88,12 +88,13 @@ commands:
             possible_values:
             - 'true'
             - 'false'
-          approval:
+          changes-approval:
             help: |-
-              The id of the approval for exactly this change (a
-              production zone); empty = none
+              The id of the approval another account granted for
+              exactly this change (its digest; a production zone);
+              empty = none
             type: string
-            value: APPROVAL
+            value: CHANGES_APPROVAL
             default: ''
           output:
             help: |-
@@ -127,10 +128,13 @@ commands:
           otherwise) needs a second person's approval of exactly this
           digest — `aoex user authorize --family dnsm --verb apply-zone
           --param changes=<digest> --four-eyes` — asked with `aoex user
-          request approval` and given with --approval. A change that fails
-          stops the apply there (the made ones stay, each in the audit).
-          Afterwards the zone is planned again: what is still different is
-          said. Exit 0; 1 a change failed; 3 refused.
+          request approval --for "aoex dnsm apply-zone --changes
+          <digest>"` and given with --changes-approval (`--approval` is
+          the router's own flag, checked against the whole command line).
+          A change that fails stops the apply there (the made ones stay,
+          each in the audit). Afterwards the zone is planned again: what
+          is still different is said. Exit 0; 1 a change failed; 3
+          refused.
         parameters:
           zone:
             help: |-
@@ -161,13 +165,13 @@ commands:
             possible_values:
             - 'true'
             - 'false'
-          approval:
+          changes-approval:
             help: |-
               The id of the approval another account granted for
-              exactly this plan's digest (a production zone); empty =
-              none
+              exactly this plan's changes (their digest; a production
+              zone); empty = none
             type: string
-            value: APPROVAL
+            value: CHANGES_APPROVAL
             default: ''
           output:
             help: |-
@@ -437,7 +441,8 @@ commands:
             - file
           file:
             help: |-
-              The zone file (with --from file)
+              The zone file (with --from file); empty = none (--from
+              provider reads the provider)
             type: path
             value: FILE
             default: ''
@@ -730,12 +735,13 @@ commands:
             possible_values:
             - 'true'
             - 'false'
-          approval:
+          changes-approval:
             help: |-
-              The id of the approval for exactly this change (a
-              production zone); empty = none
+              The id of the approval another account granted for
+              exactly this change (its digest; a production zone);
+              empty = none
             type: string
-            value: APPROVAL
+            value: CHANGES_APPROVAL
             default: ''
           output:
             help: |-
@@ -827,7 +833,7 @@ commands:
             - value
             - ttl
             - provider
-            - approval
+            - changes-approval
             - output
           apply zone:
             about: |-
@@ -838,7 +844,7 @@ commands:
             - zone
             - file
             - provider
-            - approval
+            - changes-approval
             - output
           check record:
             about: |-
@@ -935,7 +941,7 @@ commands:
             - type
             - value
             - provider
-            - approval
+            - changes-approval
             - output
           set policy:
             about: Set a parameter policy as its next version
@@ -949,7 +955,7 @@ commands:
             - type
             - ttl
             - provider
-            - approval
+            - changes-approval
             - output
           show record:
             about: |-
@@ -1014,12 +1020,13 @@ commands:
             possible_values:
             - 'true'
             - 'false'
-          approval:
+          changes-approval:
             help: |-
-              The id of the approval for exactly this change (a
-              production zone); empty = none
+              The id of the approval another account granted for
+              exactly this change (its digest; a production zone);
+              empty = none
             type: string
-            value: APPROVAL
+            value: CHANGES_APPROVAL
             default: ''
           output:
             help: |-

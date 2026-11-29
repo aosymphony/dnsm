@@ -1,6 +1,6 @@
 //! THE CONFIGURATION: which DNS providers the estate speaks to and which
 //! zones it manages — `$AO_HOME/config/dnsm/dnsm.yaml` (another file:
-//! `AO_DNSM_CONFIG`, setting dnsm.config.file):
+//! `AO_DNSM_CONFIG_FILE`, setting dnsm.config.file):
 //!
 //! ```yaml
 //! providers:
@@ -225,6 +225,9 @@ mod tests {
         }
     }
 
+    // tests: list zones
+    // tests: show record
+    // tests: list records
     #[test]
     fn a_zone_resolves_its_provider_and_is_production_unless_it_says_not() {
         let d = tempfile::tempdir().unwrap();

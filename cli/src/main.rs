@@ -277,12 +277,12 @@ enum ApplyCmd {
     /// needs a second person's approval of exactly this digest —
     /// `aoex user authorize --family dnsm --verb apply-zone --param
     /// changes=<digest> --four-eyes` — asked with `aoex user request
-    /// approval` and given with --approval. A change that fails stops the
+    /// approval --for "aoex dnsm apply-zone --changes <digest>"` and given with --changes-approval (`--approval` is the router's own flag, checked against the whole command line). A change that fails stops the
     /// apply there (the made ones stay, each in the audit). Afterwards the
     /// zone is planned again: what is still different is said. Exit 0; 1 a
     /// change failed; 3 refused.
     #[command(
-        after_long_help = "Examples:\n  aoex dnsm apply zone --zone aomation.net\n  aoex dnsm apply zone --zone aomation.net --dry-run false --approval 4f2a9c\n  aoex dnsm apply zone --zone lab.example.net --dry-run false"
+        after_long_help = "Examples:\n  aoex dnsm apply zone --zone aomation.net\n  aoex dnsm apply zone --zone aomation.net --dry-run false --changes-approval ap-4f2a9c\n  aoex dnsm apply zone --zone lab.example.net --dry-run false"
     )]
     Zone {
         /// The zone; empty = the zone the file names.
@@ -296,8 +296,8 @@ enum ApplyCmd {
         provider: String,
         #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true", action = clap::ArgAction::Set, default_value_t = true, help = dry_run_help())]
         dry_run: bool,
-        /// The id of the approval another account granted for exactly this plan's digest (a production zone); empty = none.
-        #[arg(long, value_name = "APPROVAL", default_value = "")]
+        /// The id of the approval another account granted for exactly this plan's changes (their digest; a production zone); empty = none.
+        #[arg(long = "changes-approval", value_name = "CHANGES_APPROVAL", default_value = "")]
         approval: String,
         /// text for a person, json for a program, yaml.
         #[arg(long, value_enum, value_name = "OUTPUT", default_value = "text")]
@@ -341,8 +341,8 @@ enum AddCmd {
         provider: String,
         #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true", action = clap::ArgAction::Set, default_value_t = true, help = dry_run_help())]
         dry_run: bool,
-        /// The id of the approval for exactly this change (a production zone); empty = none.
-        #[arg(long, value_name = "APPROVAL", default_value = "")]
+        /// The id of the approval another account granted for exactly this change (its digest; a production zone); empty = none.
+        #[arg(long = "changes-approval", value_name = "CHANGES_APPROVAL", default_value = "")]
         approval: String,
         /// text for a person, json for a program, yaml.
         #[arg(long, value_enum, value_name = "OUTPUT", default_value = "text")]
@@ -378,8 +378,8 @@ enum RemoveCmd {
         provider: String,
         #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true", action = clap::ArgAction::Set, default_value_t = true, help = dry_run_help())]
         dry_run: bool,
-        /// The id of the approval for exactly this change (a production zone); empty = none.
-        #[arg(long, value_name = "APPROVAL", default_value = "")]
+        /// The id of the approval another account granted for exactly this change (its digest; a production zone); empty = none.
+        #[arg(long = "changes-approval", value_name = "CHANGES_APPROVAL", default_value = "")]
         approval: String,
         /// text for a person, json for a program, yaml.
         #[arg(long, value_enum, value_name = "OUTPUT", default_value = "text")]
@@ -413,8 +413,8 @@ enum SetCmd {
         provider: String,
         #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true", action = clap::ArgAction::Set, default_value_t = true, help = dry_run_help())]
         dry_run: bool,
-        /// The id of the approval for exactly this change (a production zone); empty = none.
-        #[arg(long, value_name = "APPROVAL", default_value = "")]
+        /// The id of the approval another account granted for exactly this change (its digest; a production zone); empty = none.
+        #[arg(long = "changes-approval", value_name = "CHANGES_APPROVAL", default_value = "")]
         approval: String,
         /// text for a person, json for a program, yaml.
         #[arg(long, value_enum, value_name = "OUTPUT", default_value = "text")]
@@ -504,7 +504,7 @@ enum ImportCmd {
         /// What the records are read from: provider (the zone's provider), file (a zone file, --file).
         #[arg(long, value_enum, value_name = "FROM", default_value = "provider")]
         from: ImportFrom,
-        /// The zone file (with --from file).
+        /// The zone file (with --from file); empty = none (--from provider reads the provider).
         #[arg(value_hint = clap::ValueHint::AnyPath, long, value_name = "FILE", default_value = "")]
         file: String,
         /// The provider; empty = the zone's.

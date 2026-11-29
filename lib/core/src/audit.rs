@@ -88,6 +88,7 @@ mod tests {
     use crate::model::{RType, Record};
     use crate::plan::Op;
 
+    // tests: list audit
     #[test]
     fn lines_are_chained_and_an_edit_is_found() {
         let d = tempfile::tempdir().unwrap();

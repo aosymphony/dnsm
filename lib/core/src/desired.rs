@@ -239,6 +239,8 @@ mod tests {
 
     pub(crate) const FILE: &str = "zone: example.net\nprovider: lab\nproduction: false\nttl: 300\nrecords:\n  - { name: wiki, type: CNAME, value: ao01.example.net. }\n  - { name: www, type: A, values: [192.0.2.2, 192.0.2.1] }\n  - { name: '@', type: MX, value: '10 mx.example.net', ttl: 3600 }\n  - { name: '@', type: TXT, value: '\"v=spf1 -all\"' }\n";
 
+    // tests: plan zone
+    // tests: show record
     #[test]
     fn a_file_reads_into_canonical_sorted_records() {
         let f: DesiredFile = serde_yaml::from_str(FILE).unwrap();
@@ -272,6 +274,8 @@ mod tests {
         assert!(serde_yaml::from_str::<DesiredFile>("zone: example.net\nprovider: 'a b'\n").unwrap().check().is_err());
     }
 
+    // tests: import zone
+    // tests: export zone
     #[test]
     fn records_as_they_are_make_a_file_that_reads_back_the_same() {
         let d = serde_yaml::from_str::<DesiredFile>(FILE).unwrap().check().unwrap();

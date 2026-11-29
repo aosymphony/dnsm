@@ -1,0 +1,28 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh dnsm example set-policy-list-records
+#
+# A PARAMETER POLICY of `dnsm list records`: the CNAMEs of aomation.net as
+# JSON, stored under a name and read back — a run picks it up with
+# `--policy <name>`.
+
+name: set-policy-list-records
+kind: complex
+group: govern
+card: set policy
+description: |-
+  Store a parameter policy for `dnsm list records` (--zone aomation.net --type CNAME --output json) and read it back.
+runner: shell
+variables:
+  COMMAND: 'list records'                 # --command: the dnsm command the policy is for
+  NAME: 'aomation-cnames-json'            # --name: the policy's name
+  DESCRIPTION: 'the CNAMEs of aomation.net as JSON'  # --description
+tasks:
+- name: set-policy
+  command: >-
+    aoex dnsm set policy --command "${COMMAND}" --name "${NAME}" --description "${DESCRIPTION}" --zone aomation.net --type CNAME --output json
+- name: get-policy
+  command: >-
+    aoex dnsm get policy --command "${COMMAND}" --name "${NAME}"
+edges:
+- from: set-policy
+  to: get-policy

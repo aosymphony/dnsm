@@ -1,0 +1,40 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh dnsm example one-record
+#
+# ONE RECORD, BY HAND, ON A LABORATORY ZONE (production: false — no second
+# person): added, its time to live lowered, asked of the zone's servers,
+# removed. Each command is a dry run unless --dry-run false; each change an
+# audit line. A zone with a desired-state file keeps what the file says —
+# the next apply undoes a change the file does not hold.
+
+name: one-record
+kind: complex
+group: execute
+card: add record
+description: |-
+  Add a record, set its ttl, check it at the authoritative servers, remove it — on a zone that is not production.
+runner: shell
+variables:
+  ZONE: 'lab.aomation.net'   # --zone: a zone with production: false
+  NAME: 'demo'               # --name: the record's name
+  VALUE: '192.0.2.10'        # --value: its address
+tasks:
+- name: add
+  command: >-
+    aoex dnsm add record --zone "${ZONE}" --name "${NAME}" --type A --value "${VALUE}" --ttl 300 --dry-run false
+- name: ttl
+  command: >-
+    aoex dnsm set ttl --zone "${ZONE}" --name "${NAME}" --type A --ttl 60 --dry-run false
+- name: check
+  command: >-
+    aoex dnsm check record --zone "${ZONE}" --name "${NAME}" --type A --value "${VALUE}" --wait-for 120
+- name: remove
+  command: >-
+    aoex dnsm remove record --zone "${ZONE}" --name "${NAME}" --type A --dry-run false
+edges:
+- from: add
+  to: ttl
+- from: ttl
+  to: check
+- from: check
+  to: remove

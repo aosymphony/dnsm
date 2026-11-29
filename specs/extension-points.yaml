@@ -1,0 +1,16 @@
+# The extension points ao-dnsm HOSTS (ao-ao/docs/md/provider-concept.md §2.3).
+# The outside systems are the DNS providers a zone lives at. A provider's
+# manifest part (specs/providers/<p>.yaml in the family that holds its code)
+# names a point here as <family>.<point>, optionally @<contract>; `aoex prvd
+# check` refuses a point that is not declared here and a contract that does
+# not match. The contract is an integer in data — never a version label in
+# code. external: false — every provider is a crate of this workspace.
+family: dnsm
+points:
+  - id: dnsm.dns-provider
+    contract: 1
+    what: "a DNS provider a zone lives at: its zones listed, a zone's records read (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR, canonical), one record added, one removed, a record set's time to live changed — the provider's own word that the zone is published where it has one; every write a hash-chained audit line of dnsm"
+    rust: dnsm_core::Provider
+    protocol: {operations: [list-zones, list-records, add, remove, set-ttl, zone-updated]}
+    selection: "a provider entry of dnsm.yaml (`kind: cloudns | rfc2136`), named by a zone (its desired-state file, dnsm.yaml zones:) or --provider"
+    external: false

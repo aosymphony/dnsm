@@ -1,0 +1,21 @@
+# dnsm's manifest part for this provider (ao-ao/docs/md/provider-concept.md
+# §2.3): a DESIGN — no code yet. Checked by `aoex prvd check`.
+provider: infoblox
+title: Infoblox NIOS
+vendor: Infoblox Inc.
+what: "the Infoblox DDI appliance (NIOS) — the enterprise's authoritative zones in DNS views, reached through its WAPI"
+class: other
+version: 0.0.1
+state: planned
+licence: MPL-2.0
+docs: [docs/md/providers.md]
+delivery:
+  external: {}
+contributes:
+  - point: dnsm.dns-provider@1
+    name: infoblox
+    load: builtin
+    crate: dnsm-infoblox
+    operations: [list-zones, list-records, add, remove, set-ttl]
+    state: planned
+    note: "DESIGN (docs/md/providers.md § Infoblox): WAPI GET zone_auth (list zones, per view), GET record:a, record:aaaa, record:cname, record:txt, record:mx, record:srv, record:caa, record:ns, record:ptr with zone and view (list records), POST record:<type> (add), PUT <_ref> with ttl and use_ttl (set-ttl), DELETE <_ref> (remove); basic auth username_ref and password_ref by reference over https with the appliance's CA (ca_file)"

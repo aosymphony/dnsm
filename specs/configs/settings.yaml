@@ -1,0 +1,58 @@
+# THE SETTINGS CATALOGUE of the family dnsm — the format is the fleet's
+# (owned by ao-cfgs, `cfgs-lib`). `aoex cfgs help dnsm` shows it; `aoex cfgs
+# set kv <key> <value>` changes a setting in the file it lives in.
+#
+# Every setting lives in `$AO_HOME/config/dnsm/dnsm.env` (store env-file:
+# NAME=value lines read by every aoex-dnsm process; a value in the process
+# environment wins). A change applies at the next command. The providers and
+# the zones are not settings: they are dnsm.yaml (its path is the first
+# setting), the zones' desired state the files beside it.
+family: dnsm
+settings:
+  - key: dnsm.config.file
+    group: connections
+    scope: estate
+    store: env-file
+    file: config/dnsm/dnsm.env
+    env: AO_DNSM_CONFIG_FILE
+    label: providers and zones
+    type: path
+    default: ""
+    help: >-
+      The file naming the DNS providers (their kind and their secrets by
+      reference) and the zones the estate manages. Empty =
+      `$AO_HOME/config/dnsm/dnsm.yaml`. The zones' desired-state files are in
+      the directory `zones/` beside it.
+    examples:
+      - { value: "", gives: "$AO_HOME/config/dnsm/dnsm.yaml" }
+      - { value: /appl/ao/config/dnsm/lab.yaml, gives: "that file, zones/ beside it" }
+    applies: [next-command]
+  - key: dnsm.provider.timeout
+    group: connections
+    scope: estate
+    store: env-file
+    file: config/dnsm/dnsm.env
+    env: AO_DNSM_PROVIDER_TIMEOUT
+    label: provider timeout (seconds)
+    type: int
+    default: 30
+    help: >-
+      Seconds one call to a DNS provider (the ClouDNS API, an RFC 2136 update
+      or zone transfer) may take, 1 to 600; a name server's answer to a check
+      waits at most 10 of them.
+    applies: [next-command]
+  - key: dnsm.four-eyes.aoex
+    group: security
+    scope: estate
+    store: env-file
+    file: config/dnsm/dnsm.env
+    env: AO_DNSM_FOUR_EYES_AOEX
+    label: four-eyes program
+    type: string
+    default: aoex
+    help: >-
+      The program a change of a production zone asks for four eyes through
+      (`<program> user authorize --family dnsm --verb <verb> --param
+      changes=<digest> --four-eyes`): the fleet's dispatcher. A test names a
+      stand-in here; an estate leaves it.
+    applies: [next-command]

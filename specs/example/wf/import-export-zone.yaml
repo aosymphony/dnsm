@@ -1,0 +1,33 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh dnsm example import-export-zone
+#
+# A ZONE'S DESIRED STATE STARTS FROM WHAT IS THERE: the zone's records
+# written into its desired-state file (a plan right after says nothing to
+# change), and the zone written out as a BIND zone file for a person or
+# another server.
+
+name: import-export-zone
+kind: complex
+group: execute
+card: import zone
+description: |-
+  Write a zone's desired-state file from what its provider holds, plan it (nothing to change), export the zone as a zone file.
+runner: shell
+variables:
+  ZONE: 'aomation.net'               # --zone: the zone
+  FILE: '/tmp/aomation.net.zone'     # --file: the zone file written
+tasks:
+- name: import
+  command: >-
+    aoex dnsm import zone --zone "${ZONE}"
+- name: plan
+  command: >-
+    aoex dnsm plan zone --zone "${ZONE}"
+- name: export
+  command: >-
+    aoex dnsm export zone --zone "${ZONE}" --format bind --file "${FILE}"
+edges:
+- from: import
+  to: plan
+- from: plan
+  to: export

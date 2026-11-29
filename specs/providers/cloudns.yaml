@@ -1,0 +1,26 @@
+# dnsm's manifest part for this provider (ao-ao/docs/md/provider-concept.md
+# §2.3): what dnsm does with the outside system for ITS purpose (the estate's
+# zones and records at ClouDNS, kept as desired state).
+# Checked by `aoex prvd check`. `version` is this PART's own version; `state`
+# is the maturity of the code — live = proven against the product, partial =
+# built and proven against a stand-in or by unit tests only, stub = code not
+# wired, planned = declared, no code.
+provider: cloudns
+title: ClouDNS
+vendor: Cloud DNS Ltd
+what: "the managed DNS service ClouDNS — the estate's public zone (aomation.net) is hosted there; dnsm lists its zones, reads and writes its records through ClouDNS's HTTP API and keeps them as the zone's desired state says"
+class: other
+version: 0.1.0
+state: live
+licence: MPL-2.0
+docs: [docs/md/providers.md, docs/md/design.md]
+delivery:
+  external: {}
+contributes:
+  - point: dnsm.dns-provider@1
+    name: cloudns
+    load: builtin
+    crate: dnsm-cloudns
+    operations: [list-zones, list-records, add, remove, set-ttl, zone-updated]
+    state: live
+    note: "lib/cloudns/src/lib.rs (taken over from cert's dns-01 driver and widened to every managed type): dns/list-zones.json, records.json, add-record.json, mod-record.json, delete-record.json and is-updated.json of https://api.cloudns.net as POST forms; MX priority, SRV priority/weight/port, CAA caa_flag/caa_type/caa_value; an empty MX/SRV host is the root (the null MX `0 .`); the TTLs ClouDNS takes checked before any call. The login is the API user's auth-id or an API sub-user's sub-auth-id or sub-auth-user (by name) with its auth-password, named by reference in dnsm.yaml (file:, env:, safe://, vault:, credential:), never written into it, never in a URL or a message. Paced (min_interval_ms 250), a rate-limited answer asked again (retries 3), refusals with their meaning (login, IP whitelist, zone delegation, rate limit). PROVEN WHERE: unit tests against a fake API on the loopback with ClouDNS's documented answer shapes; CLI scenarios against a stateful stand-in of the API (read-zones-records, plan-apply-four-eyes, record-changes-check, import-export); LIVE READ-ONLY against ClouDNS itself from ao01 with the sub-user of the estate (list zones, list records of aomation.net: 21 records of A, CAA, CNAME, MX, NS, TXT; export, import into a scratch store, plan: nothing to change). NOT PROVEN: a write against ClouDNS itself (add-record, mod-record, delete-record of dnsm: the cert lane's dns-01 proved add-record and delete-record of TXT live)"

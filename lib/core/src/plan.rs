@@ -6,9 +6,14 @@
 //!
 //! Per record set the file names: a value the provider lacks is ADDED, a
 //! value the file does not name is REMOVED, a value whose time to live
-//! differs gets the file's (SET-TTL). Additions come before removals, so a
-//! name never goes without an answer while its values are exchanged — except
-//! for a CNAME, which stands alone: the old one goes first. With `prune` the
+//! differs gets the file's (SET-TTL). THE ORDER keeps every name answered
+//! and every server's checks satisfied while the changes go in one by one:
+//! (1) a CNAME that goes, first — a CNAME stands alone, its name is free for
+//! the new one; (2) the addresses added (A, AAAA) — an MX, SRV or CNAME added
+//! next may point at them (BIND refuses an MX to an in-zone name without an
+//! address); (3) every other addition; (4) the times to live; (5) the
+//! removals of the other records; (6) the addresses removed, last — nothing
+//! points at them any more. Within a phase, the sets in name order. With `prune` the
 //! sets the file does not name are removed too, but never a kept name nor
 //! the zone's own NS set. A change that would put a CNAME beside other
 //! records (or records beside a CNAME the provider keeps) is a CONFLICT: the
@@ -134,14 +139,19 @@ pub fn plan(desired: &Desired, actual: &[Record]) -> Plan {
                 removes.push(Change { op: Op::Remove, record: (*x).clone(), ttl: None });
             }
         }
-        if set.1 == RType::Cname {
-            changes.extend(removes);
-            changes.extend(adds);
-        } else {
-            changes.extend(adds);
-            changes.extend(removes);
-        }
+        changes.extend(removes);
+        changes.extend(adds);
     }
+    // the phases (stable: within one, the sets in name order)
+    let address = |t: RType| matches!(t, RType::A | RType::Aaaa);
+    changes.sort_by_key(|c| match (c.op, c.record.rtype) {
+        (Op::Remove, RType::Cname) => 1,
+        (Op::Add, t) if address(t) => 2,
+        (Op::Add, _) => 3,
+        (Op::SetTtl, _) => 4,
+        (Op::Remove, t) if !address(t) => 5,
+        (Op::Remove, _) => 6,
+    });
     let conflicts = conflicts(actual, &changes);
     let digest = digest(&zone, &changes);
     Plan { zone, changes, unchanged, left, conflicts, digest }
@@ -192,6 +202,8 @@ mod tests {
         r
     }
 
+    // tests: plan zone
+    // tests: apply zone
     #[test]
     fn a_managed_set_is_made_exactly_the_files() {
         let d = desired(
@@ -208,11 +220,11 @@ mod tests {
         let p = plan(&d, &actual);
         assert_eq!(
             p.changes.iter().map(Change::line).collect::<Vec<_>>(),
-            ["set-ttl @ TXT hello 3600 → 60", "remove wiki 300 CNAME ao01.example.net", "add wiki 300 CNAME ao02.example.net", "add www 300 A 192.0.2.3", "remove www 300 A 192.0.2.2"]
+            ["remove wiki 300 CNAME ao01.example.net", "add www 300 A 192.0.2.3", "add wiki 300 CNAME ao02.example.net", "set-ttl @ TXT hello 3600 → 60", "remove www 300 A 192.0.2.2"]
         );
         assert_eq!((p.unchanged, p.left, p.conflicts.len()), (1, 2, 0));
         assert_eq!(p.digest.len(), 12);
-        assert_eq!(p.changes[1].record.id.as_deref(), Some("3"), "a removal carries the provider's id");
+        assert_eq!(p.changes[0].record.id.as_deref(), Some("3"), "a removal carries the provider's id");
         // the same plan, the same digest; another plan, another digest
         assert_eq!(plan(&d, &actual).digest, p.digest);
         assert_ne!(plan(&d, &actual[1..]).digest, p.digest);
@@ -240,10 +252,12 @@ mod tests {
             rec("sub", RType::Ns, "ns.other.net", 3600, "5"),
         ];
         let p = plan(&d, &actual);
-        assert_eq!(p.changes.iter().map(Change::line).collect::<Vec<_>>(), ["remove old 300 A 192.0.2.8", "remove sub 3600 NS ns.other.net"]);
+        assert_eq!(p.changes.iter().map(Change::line).collect::<Vec<_>>(), ["remove sub 3600 NS ns.other.net", "remove old 300 A 192.0.2.8"]);
         assert_eq!(p.left, 2);
     }
 
+    // tests: apply zone
+    // tests: add record
     #[test]
     fn a_cname_beside_records_the_provider_keeps_is_a_conflict() {
         let d = desired("records:\n  - { name: x, type: CNAME, value: ao01.example.net }\n");

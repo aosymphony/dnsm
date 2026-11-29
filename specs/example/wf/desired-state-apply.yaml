@@ -1,0 +1,46 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh dnsm example desired-state-apply
+#
+# THE ZONE MADE WHAT ITS FILE SAYS: the desired-state file
+# ($AO_HOME/config/dnsm/zones/<zone>.yaml) planned against the provider, the
+# apply as a dry run (the default — it prints the plan and its digest), then
+# made with the second person's approval of exactly that digest (a
+# production zone), and asked of the zone's authoritative servers until they
+# all answer it. The audit shows every change made.
+
+name: desired-state-apply
+kind: complex
+group: execute
+card: apply zone
+description: |-
+  Plan a zone's desired state, apply it (dry run, then with the four-eyes approval of its digest), wait until the authoritative servers answer it, show the audit.
+runner: shell
+variables:
+  ZONE: 'aomation.net'        # --zone: the zone
+  CHANGES_APPROVAL: ''        # --changes-approval: the approval of the plan's digest (aoex user request approval --for "aoex dnsm apply-zone --changes <digest>")
+  WAIT_FOR: '300'             # --wait-for: seconds the check waits for every server
+tasks:
+- name: plan
+  command: >-
+    aoex dnsm plan zone --zone "${ZONE}"
+- name: dry-run
+  command: >-
+    aoex dnsm apply zone --zone "${ZONE}"
+- name: apply
+  command: >-
+    aoex dnsm apply zone --zone "${ZONE}" --dry-run false --changes-approval "${CHANGES_APPROVAL}"
+- name: check
+  command: >-
+    aoex dnsm check zone --zone "${ZONE}" --wait-for "${WAIT_FOR}"
+- name: audit
+  command: >-
+    aoex dnsm list audit --zone "${ZONE}"
+edges:
+- from: plan
+  to: dry-run
+- from: dry-run
+  to: apply
+- from: apply
+  to: check
+- from: check
+  to: audit

@@ -1,0 +1,29 @@
+# dnsm's manifest part for this provider (ao-ao/docs/md/provider-concept.md
+# §2.3): what dnsm does with the outside system for ITS purpose (a zone's
+# records on any name server that takes signed dynamic updates and signed
+# zone transfers).
+# Checked by `aoex prvd check`. `version` is this PART's own version; `state`
+# is the maturity of the code — live = proven against the product, partial =
+# built and proven against a stand-in or by unit tests only, stub = code not
+# wired, planned = declared, no code.
+provider: rfc2136
+title: DNS dynamic update (RFC 2136)
+vendor: "the IETF (RFC 2136, RFC 5936, RFC 8945) — BIND, Knot DNS, PowerDNS, Windows DNS"
+what: "a DNS server that takes dynamic updates and zone transfers signed with a TSIG key — dnsm reads a zone by a signed transfer and writes its records by signed updates to the zone's primary"
+class: other
+version: 0.1.0
+supports:
+  - "BIND 9.20 (tested)"
+state: live
+licence: MPL-2.0
+docs: [docs/md/providers.md, docs/md/design.md]
+delivery:
+  external: {}
+contributes:
+  - point: dnsm.dns-provider@1
+    name: rfc2136
+    load: builtin
+    crate: dnsm-rfc2136
+    operations: [list-records, add, remove, set-ttl]
+    state: live
+    note: "lib/rfc2136/src/lib.rs and lib/core/src/wire.rs (taken over from cert's dns-01 driver and widened): AXFR over TCP signed with a TSIG key (hmac-sha256, -sha384, -sha512), every message of the answer verified (the first over the request's MAC, the later ones over the prior MAC, the last one signed); one signed update per change, a set-ttl one update that deletes and adds; the RDATA of A, AAAA, CNAME, TXT (strings of 255), MX, SRV, CAA, NS, PTR; a refusal in the server's code (REFUSED, NOTAUTH, BADSIG, BADKEY, BADTIME). The zones are those dnsm.yaml gives the provider (an RFC 2136 server lists none). Live: BIND 9.20 (named) in a container (scenario rfc2136-bind): a signed AXFR, import, an apply of every managed type, check zone at BIND, set ttl, remove, BADSIG and BADKEY passed on. NOT PROVEN: Knot DNS, PowerDNS, Windows DNS; hmac-sha384/-sha512 against a server"

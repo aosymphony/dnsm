@@ -46,6 +46,8 @@ mod tests {
     use super::*;
     use crate::provider::Memory;
 
+    // tests: add record
+    // tests: remove record
     #[test]
     fn a_challenge_record_is_added_and_exactly_it_removed() {
         let other = Record::new("example.net", "_acme-challenge.ao", RType::Txt, "another-order", 60).unwrap();

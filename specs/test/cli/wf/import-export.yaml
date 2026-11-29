@@ -1,0 +1,73 @@
+# AO workflow — scenario: import-export
+#
+# THE DESIRED STATE STARTS FROM WHAT IS THERE: `import zone` writes the
+# zone's desired-state file from what the ClouDNS stand-in holds — a plan
+# right after says nothing to change; a file there already is never
+# overwritten (DNSM1017E); the dry run prints it and writes nothing. From a
+# BIND zone file (relative names, $TTL, a record split into two strings, a
+# DNSKEY dnsm does not manage — counted, left out) the file is written too.
+# `export zone` writes a zone as a desired-state file or as a zone file,
+# from the provider or from the file; what is exported reads back the same.
+name: import-export
+description: |-
+  Scenario: dnsm import zone (from the provider: the plan after says nothing to change; refuses to overwrite DNSM1017E; dry run writes nothing; from a BIND zone file: relative names, $TTL, joined TXT strings, DNSKEY left out DNSM1019W) and export zone (yaml | bind, from provider | desired; a bind export reads back into the same records).
+runner: shell
+variables:
+  WORK: ''   # the scratch for captures. Required.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+tier: single-fake
+audience: quick
+kinds: [cli, integration]
+tasks:
+- name: start-the-fake-estate
+  command: >-
+    set -e; mkdir -p "${WORK}" "${HOME}"; bash "${REPO}/specs/test/cli/fixtures/fake-estate.sh" start "${WORK}/fake"
+- name: import-from-the-provider
+  depends_on: [start-the-fake-estate]
+  command: >-
+    set -e; f="${AO_HOME}/config/dnsm/zones/example.net.yaml";
+    aoex dnsm import zone --zone example.net --dry-run > "${WORK}/dry.yaml" 2> "${WORK}/dry.err"; test ! -e "$f"; grep -q '^zone: example.net$' "${WORK}/dry.yaml";
+    grep -q 'DRY RUN: nothing changed — aoex dnsm import zone: 7 record(s) from the provider cloudns would be written to ' "${WORK}/dry.err";
+    aoex dnsm import zone --zone example.net 2> "${WORK}/imp.err"; grep -q "^DNSM1016I imported example.net: 7 record(s) from the provider cloudns → $f" "${WORK}/imp.err";
+    grep -q '^# the desired state of example.net — imported from the provider cloudns' "$f"; grep -q '^- _acme-challenge\*$' "$f"; ! grep -q '^provider:' "$f" || exit 1;
+    aoex dnsm plan zone --zone example.net 2> "${WORK}/plan.err" > /dev/null; grep -q 'plan example.net: 0 change(s), 7 unchanged, 0 left' "${WORK}/plan.err";
+    rc=0; aoex dnsm import zone --zone example.net 2> "${WORK}/twice.err" || rc=$?; test "$rc" -eq 3; grep -q "^DNSM1017E import zone: $f exists" "${WORK}/twice.err"
+- name: import-from-a-zone-file
+  depends_on: [import-from-the-provider]
+  command: >-
+    set -e; f="${AO_HOME}/config/dnsm/zones/lab.example.net.yaml";
+    aoex dnsm import zone --zone lab.example.net --from file --file "${REPO}/specs/test/cli/fixtures/zones/lab.example.net.zone" 2> "${WORK}/zf.err"; cat "${WORK}/zf.err";
+    grep -q '^DNSM1019W 2 record(s) of types dnsm does not manage left out (DNSKEY, SOA)' "${WORK}/zf.err"; grep -q 'imported lab.example.net: 7 record(s) from the zone file ' "${WORK}/zf.err";
+    python3 -c 'import sys,yaml; d=yaml.safe_load(open(sys.argv[1])); r={(x["name"], x["type"]): x for x in d["records"]};
+    assert r[("@", "TXT")]["value"] == "v=spf1 -all" and r[("@", "MX")]["value"] == "10 mail.lab.example.net" and r[("@", "MX")]["ttl"] == 3600, r;
+    assert r[("_sip._tcp", "SRV")]["value"] == "10 5 5060 sip.lab.example.net" and r[("www", "A")]["ttl"] == 60 and d["ttl"] == 300, d' "$f";
+    rc=0; aoex dnsm import zone --zone lab.example.net --from file 2> "${WORK}/nofile.err" || rc=$?; test "$rc" -eq 3; grep -q '^DNSM1015E --file (empty): --from file reads a zone file' "${WORK}/nofile.err"
+- name: export-and-read-back
+  depends_on: [import-from-a-zone-file]
+  command: >-
+    set -e;
+    aoex dnsm export zone --zone example.net --format bind --file "${WORK}/ex.zone" 2> "${WORK}/ex.err"; grep -q "^DNSM1018I exported example.net: 7 record(s) (bind) → ${WORK}/ex.zone" "${WORK}/ex.err";
+    grep -q '^wiki  *300 IN CNAME ao01.example.net.$' "${WORK}/ex.zone"; grep -q '^@  *3600 IN MX    10 mx.example.net.$' "${WORK}/ex.zone";
+    aoex dnsm export zone --zone example.net --format yaml > "${WORK}/ex.yaml"; grep -q '^provider: cloudns$' "${WORK}/ex.yaml"; grep -q '^production: true$' "${WORK}/ex.yaml";
+    aoex dnsm export zone --zone lab.example.net --from desired --format bind > "${WORK}/lab.zone"; grep -q '^_sip._tcp  *300 IN SRV   10 5 5060 sip.lab.example.net.$' "${WORK}/lab.zone";
+    mkdir -p "${WORK}/rt/config/dnsm"; printf 'providers:\n  cloudns: { kind: cloudns, sub_auth_user_ref: "env:NONE", auth_password_ref: "env:NONE" }\n' > "${WORK}/rt/config/dnsm/dnsm.yaml";
+    AO_HOME="${WORK}/rt" aoex dnsm import zone --zone example.net --from file --file "${WORK}/ex.zone" 2> /dev/null;
+    python3 -c 'import sys,yaml; a=yaml.safe_load(open(sys.argv[1])); b=yaml.safe_load(open(sys.argv[2])); k=lambda d: sorted((r["name"], r["type"], str(r.get("value") or r.get("values"))) for r in d["records"]); assert k(a) == k(b), (k(a), k(b))' "${AO_HOME}/config/dnsm/zones/example.net.yaml" "${WORK}/rt/config/dnsm/zones/example.net.yaml"
+- name: stop-the-fake-estate
+  depends_on: [export-and-read-back]
+  command: >-
+    bash "${REPO}/specs/test/cli/fixtures/fake-estate.sh" stop "${WORK}/fake"
+edges:
+- from: start-the-fake-estate
+  to: import-from-the-provider
+- from: import-from-the-provider
+  to: import-from-a-zone-file
+- from: import-from-a-zone-file
+  to: export-and-read-back
+- from: export-and-read-back
+  to: stop-the-fake-estate

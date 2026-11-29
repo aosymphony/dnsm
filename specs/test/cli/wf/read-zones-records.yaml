@@ -1,0 +1,78 @@
+# AO workflow — scenario: read-zones-records
+#
+# WHAT THE PROVIDERS HOLD, READ ONLY: against the ClouDNS stand-in (the
+# login by reference, as the real sub-user's) the kinds and the configured
+# providers are listed without a secret read; the zones of the login and of
+# the configuration; a zone's records in their canonical form (the CNAME's
+# host without its dot, MX as `10 host`), narrowed by type and name, as JSON;
+# one name's records; and the refusals — a provider not configured, a type
+# dnsm does not manage, a zone of no provider, a name outside the zone, a
+# record that is not there. No call writes: the API's log holds reads only.
+name: read-zones-records
+description: |-
+  Scenario: dnsm list providers | zones | records, show record against a ClouDNS stand-in — the kinds (cloudns live, rfc2136 built, powerdns/route53/infoblox designs), the providers with their references, the zones (production yes/no), the records canonical, filtered by --type/--name, JSON; refusals DNSM1003E, DNSM1026E, DNSM1002E, DNSM1020E; the API log holds reads only.
+runner: shell
+variables:
+  WORK: ''   # the scratch for captures. Required.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+tier: single-fake
+audience: quick
+kinds: [cli, integration]
+tasks:
+- name: start-the-fake-estate
+  command: >-
+    set -e; mkdir -p "${WORK}" "${HOME}"; bash "${REPO}/specs/test/cli/fixtures/fake-estate.sh" start "${WORK}/fake"
+- name: providers-and-zones
+  depends_on: [start-the-fake-estate]
+  command: >-
+    set -e;
+    aoex dnsm list providers > "${WORK}/prov.txt"; grep -q '^cloudns  *live ' "${WORK}/prov.txt"; grep -q '^route53  *design ' "${WORK}/prov.txt";
+    grep -q "sub_auth_user_ref=file:${WORK}/fake/secrets/cloudns-sub-auth-user" "${WORK}/prov.txt"; ! grep -qF 'fake-pa55' "${WORK}/prov.txt" || exit 1;
+    test ! -s "${WORK}/fake/api.log";
+    aoex dnsm list providers --output json > "${WORK}/prov.json";
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); k={x["kind"]: x["state"] for x in d["kinds"]};
+    assert (k["cloudns"], k["rfc2136"], k["powerdns"], k["infoblox"]) == ("live", "built", "design", "design"), k;
+    assert d["providers"][0]["zones"] == ["example.net", "lab.example.net"], d["providers"]' "${WORK}/prov.json";
+    aoex dnsm list zones > "${WORK}/zones.txt"; cat "${WORK}/zones.txt";
+    grep -q '^example.net  *cloudns  *cloudns  *yes ' "${WORK}/zones.txt"; grep -q '^lab.example.net  *cloudns  *cloudns  *no ' "${WORK}/zones.txt"
+- name: records-canonical-and-filtered
+  depends_on: [providers-and-zones]
+  command: >-
+    set -e;
+    aoex dnsm list records --zone example.net > "${WORK}/rec.txt"; cat "${WORK}/rec.txt";
+    grep -q '^wiki  *300  *CNAME  *ao01.example.net ' "${WORK}/rec.txt"; grep -q '^@  *3600  *MX  *10 mx.example.net' "${WORK}/rec.txt";
+    out=$(aoex dnsm list records --zone example.net --type cname); test "$(grep -c CNAME <<<"$out")" -eq 1;
+    aoex dnsm list records --zone example.net --name www.example.net. --output json > "${WORK}/www.json";
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); r=d["records"];
+    assert [(x["name"], x["type"], x["value"], x["ttl"], x["id"]) for x in r] == [("www", "A", "192.0.2.1", 3600, "1003")], r;
+    assert d["production"] is True and d["provider"] == "cloudns", d' "${WORK}/www.json";
+    aoex dnsm show record --zone example.net --name @ --type NS > "${WORK}/ns.txt"; grep -q 'pns31.cloudns.net  *yes (ttl 3600)' "${WORK}/ns.txt"
+- name: refusals
+  depends_on: [records-canonical-and-filtered]
+  command: >-
+    set -e;
+    rc=0; aoex dnsm list zones --provider nope 2> "${WORK}/e1" || rc=$?; test "$rc" -eq 3; grep -q '^DNSM1003E provider nope: no provider `nope` — one of cloudns' "${WORK}/e1";
+    rc=0; aoex dnsm list records --zone example.net --type SOA 2> "${WORK}/e2" || rc=$?; test "$rc" -eq 3; grep -q '^DNSM1026E --type `SOA`: a record type is one of A, AAAA' "${WORK}/e2";
+    printf 'providers:\n  a: { kind: cloudns, auth_id_ref: "env:X", auth_password_ref: "env:Y" }\n  b: { kind: rfc2136, server: "127.0.0.1:9", key_name: k, secret_ref: "env:Z" }\n' > "${WORK}/two.yaml";
+    rc=0; AO_DNSM_CONFIG_FILE="${WORK}/two.yaml" aoex dnsm list records --zone other.net 2> "${WORK}/e3" || rc=$?; test "$rc" -eq 3; grep -q '^DNSM1002E zone other.net: zone other.net: no provider' "${WORK}/e3";
+    rc=0; aoex dnsm show record --zone example.net --name www.example.org. 2> "${WORK}/e4" || rc=$?; test "$rc" -eq 3; grep -q 'does not lie in the zone example.net' "${WORK}/e4";
+    rc=0; aoex dnsm show record --zone example.net --name nothing-here 2> "${WORK}/e5" || rc=$?; test "$rc" -eq 3; grep -q '^DNSM1020E no record nothing-here' "${WORK}/e5";
+    ! grep -qv '^\(list-zones\|records\) ' "${WORK}/fake/api.log"
+- name: stop-the-fake-estate
+  depends_on: [refusals]
+  command: >-
+    bash "${REPO}/specs/test/cli/fixtures/fake-estate.sh" stop "${WORK}/fake"
+edges:
+- from: start-the-fake-estate
+  to: providers-and-zones
+- from: providers-and-zones
+  to: records-canonical-and-filtered
+- from: records-canonical-and-filtered
+  to: refusals
+- from: refusals
+  to: stop-the-fake-estate

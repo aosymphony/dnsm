@@ -240,6 +240,7 @@ _sip._tcp SRV 10 5 5060 sip.example.net.
 @ DNSKEY 257 3 13 abc
 "#;
 
+    // tests: import zone
     #[test]
     fn a_zone_file_reads_into_canonical_records() {
         let r = read("example.net", FILE).unwrap();
@@ -264,6 +265,8 @@ _sip._tcp SRV 10 5 5060 sip.example.net.
         assert!(read("example.net", "$INCLUDE x\n").is_err());
     }
 
+    // tests: export zone
+    // tests: import zone
     #[test]
     fn what_is_written_reads_back_the_same() {
         let r = read("example.net", FILE).unwrap();

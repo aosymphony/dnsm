@@ -4,7 +4,7 @@
 .SH NAME
 aoex\-dnsm\-remove\-record \- A record removed — one value, or every value of the name and type — a dry run unless \-\-dry\-run false; four eyes for a production zone
 .SH SYNOPSIS
-\fBaoex\-dnsm\-remove\-record\fR <\fB\-\-zone\fR> <\fB\-\-name\fR> <\fB\-\-type\fR> [\fB\-\-value\fR] [\fB\-\-provider\fR] [\fB\-\-dry\-run\fR] [\fB\-\-approval\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+\fBaoex\-dnsm\-remove\-record\fR <\fB\-\-zone\fR> <\fB\-\-name\fR> <\fB\-\-type\fR> [\fB\-\-value\fR] [\fB\-\-provider\fR] [\fB\-\-dry\-run\fR] [\fB\-\-changes\-approval\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 A record removed — one value, or every value of the name and type — a dry run unless \-\-dry\-run false; four eyes for a production zone.
 .PP
@@ -39,8 +39,8 @@ true
 false
 .RE
 .TP
-\fB\-\-approval\fR \fI<APPROVAL>\fR [default: ]
-The id of the approval for exactly this change (a production zone); empty = none
+\fB\-\-changes\-approval\fR \fI<CHANGES_APPROVAL>\fR [default: ]
+The id of the approval another account granted for exactly this change (its digest; a production zone); empty = none
 .TP
 \fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
 text for a person, json for a program, yaml

@@ -1,0 +1,21 @@
+# dnsm's manifest part for this provider (ao-ao/docs/md/provider-concept.md
+# §2.3): a DESIGN — no code yet. Checked by `aoex prvd check`.
+provider: route53
+title: Amazon Route 53
+vendor: Amazon Web Services
+what: "the DNS service of AWS — hosted zones of record sets, changed in batches that become INSYNC on all its name servers"
+class: other
+version: 0.0.1
+state: planned
+licence: MPL-2.0
+docs: [docs/md/providers.md]
+delivery:
+  external: {}
+contributes:
+  - point: dnsm.dns-provider@1
+    name: route53
+    load: builtin
+    crate: dnsm-route53
+    operations: [list-zones, list-records, add, remove, set-ttl, zone-updated]
+    state: planned
+    note: "DESIGN (docs/md/providers.md § Route 53): ListHostedZones, ListResourceRecordSets, ChangeResourceRecordSets (UPSERT of the set for add, set-ttl and a removal that leaves values; DELETE of the last value), GetChange INSYNC as zone-updated; requests signed SigV4 by fndn_prim::sigv4; access_key_id_ref and secret_access_key_ref by reference; the hosted zone id per zone in dnsm.yaml"

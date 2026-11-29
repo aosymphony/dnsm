@@ -1,0 +1,93 @@
+# AO workflow — scenario: rfc2136-bind
+#
+# THE RFC 2136 PROVIDER AGAINST A REAL NAME SERVER: BIND 9 (named) in a
+# container of this run is authoritative for dnsm.test, takes TSIG-signed
+# updates and zone transfers for the key ao-dnsm. dnsm reads the zone by a
+# signed AXFR (every message verified), imports it, and applies a desired
+# state of every managed type — A, AAAA, CNAME, TXT longer than one string,
+# MX, SRV, CAA, PTR — as signed updates; BIND serves them (check zone asks
+# BIND itself, all sets answered), a plan after says nothing to change; a
+# time to live is set (one atomic update), a record removed; a secret that
+# differs and a key BIND does not know are refused — in BIND's words
+# (BADSIG, BADKEY) — and change nothing; the secret is in no output.
+# A LIVE scenario: where podman or the image is absent it says so and SKIPs (77).
+name: rfc2136-bind
+description: |-
+  Scenario: dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as signed updates, check zone at BIND all answered, plan clean, set ttl, remove, BADSIG and BADKEY refused unchanged, no secret in any output.
+runner: shell
+kinds: [integration]
+audience: live
+needs:
+  - "podman"
+  - "podman image docker.io/internetsystemsconsortium/bind9:9.20 (podman pull; not pulled by the scenario)"
+  - "python3"
+variables:
+  WORK: ''   # the scratch for captures. Required.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+tier: journey
+tasks:
+- name: a-name-server-of-this-run
+  command: >-
+    F="${REPO}/specs/example/fixtures";
+    bash "$F/bind.sh" available || { echo "rfc2136-bind: podman or the image docker.io/internetsystemsconsortium/bind9:9.20 is not here — SKIP"; exit 77; };
+    set -e; mkdir -p "${WORK}" "${HOME}" "${AO_HOME}/config/dnsm" "${AO_HOME}/config/secrets/dnsm"; chmod 700 "${AO_HOME}/config/secrets/dnsm";
+    bash "$F/bind.sh" start "${WORK}/bind" dnsm.test; port="$(cat "${WORK}/bind/dns-port")";
+    ( umask 077; cp "${WORK}/bind/tsig-secret" "${AO_HOME}/config/secrets/dnsm/tsig-ao-dnsm" );
+    printf '%s\n' 'providers:' '  lab-bind:' '    kind: rfc2136' "    server: '127.0.0.1:$port'" '    key_name: ao-dnsm' "    secret_ref: 'file:${AO_HOME}/config/secrets/dnsm/tsig-ao-dnsm'" 'zones:' '  dnsm.test: { provider: lab-bind, production: false }' > "${AO_HOME}/config/dnsm/dnsm.yaml";
+    aoex dnsm list records --zone dnsm.test > "${WORK}/r0.txt"; cat "${WORK}/r0.txt"; grep -q '^@  *300  *NS  *ns.dnsm.test' "${WORK}/r0.txt"; grep -q '^ns  *300  *A  *127.0.0.1' "${WORK}/r0.txt"
+- name: import-and-apply-every-type
+  depends_on: [a-name-server-of-this-run]
+  command: >-
+    set -e; port="$(cat "${WORK}/bind/dns-port")"; f="${AO_HOME}/config/dnsm/zones/dnsm.test.yaml";
+    aoex dnsm import zone --zone dnsm.test 2> "${WORK}/imp.err"; grep -q 'imported dnsm.test: 2 record(s) from the provider lab-bind' "${WORK}/imp.err";
+    long="$(python3 -c 'print("k=" + "x" * 300)')"; grep -q '^- name:' "$f";
+    printf '%s\n' '- { name: www, type: A, values: [192.0.2.1, 192.0.2.2], ttl: 60 }' '- { name: www, type: AAAA, value: "2001:db8::1" }' '- { name: wiki, type: CNAME, value: www.dnsm.test }'
+    "- { name: txt, type: TXT, value: '$long' }" "- { name: '@', type: MX, value: '10 mail.dnsm.test' }" "- { name: _sip._tcp, type: SRV, value: '10 5 5060 sip.dnsm.test' }"
+    "- { name: '@', type: CAA, value: '0 issue \"letsencrypt.org\"' }" '- { name: 1.2, type: PTR, value: www.dnsm.test }' '- { name: mail, type: A, value: 192.0.2.25 }' '- { name: sip, type: AAAA, value: "2001:db8::5" }' >> "$f";
+    aoex dnsm apply zone --zone dnsm.test --dry-run false 2> "${WORK}/ap.err"; cat "${WORK}/ap.err";
+    grep -q '^DNSM1010I apply zone dnsm.test: 11 of 11 change(s) made at lab-bind' "${WORK}/ap.err"; ! grep -q DNSM1011W "${WORK}/ap.err" || exit 1;
+    aoex dnsm plan zone --zone dnsm.test 2> "${WORK}/again.err" > /dev/null; grep -q 'plan dnsm.test: 0 change(s), 13 unchanged' "${WORK}/again.err";
+    aoex dnsm check zone --zone dnsm.test --nameservers "127.0.0.1:$port" > "${WORK}/cz.txt" 2> "${WORK}/cz.err"; cat "${WORK}/cz.txt"; ! grep -q DNSM1013W "${WORK}/cz.err" || exit 1;
+    test "$(grep -c '  1/1$' "${WORK}/cz.txt")" -eq 12;
+    bash "${REPO}/specs/example/fixtures/bind.sh" log "${WORK}/bind" > "${WORK}/named.log"; test "$(grep -c "updating zone 'dnsm.test/IN': adding an RR" "${WORK}/named.log")" -eq 11
+- name: ttl-and-remove
+  depends_on: [import-and-apply-every-type]
+  command: >-
+    set -e; port="$(cat "${WORK}/bind/dns-port")";
+    aoex dnsm set ttl --zone dnsm.test --name www --type A --ttl 600 --dry-run false 2> "${WORK}/ttl.err"; test "$(grep -c '^DNSM1008I applied: set-ttl www A ' "${WORK}/ttl.err")" -eq 2;
+    out=$(aoex dnsm list records --zone dnsm.test --name www --type A); test "$(grep -c '^www  *600  *A ' <<<"$out")" -eq 2;
+    aoex dnsm remove record --zone dnsm.test --name wiki --type CNAME --dry-run false 2> /dev/null;
+    aoex dnsm check record --zone dnsm.test --name wiki --type CNAME --value '' --nameservers "127.0.0.1:$port" > /dev/null 2> "${WORK}/gone.err" || true;
+    rc=0; aoex dnsm check record --zone dnsm.test --name wiki --type CNAME --value www.dnsm.test --nameservers "127.0.0.1:$port" > /dev/null 2>&1 || rc=$?; test "$rc" -eq 1;
+    aoex dnsm list audit --zone dnsm.test --output json > "${WORK}/audit.json" 2> /dev/null;
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["chain"] == "whole" and len(d["entries"]) == 14 and d["entries"][0]["action"] == "remove", d["entries"][0]' "${WORK}/audit.json"
+- name: what-bind-refuses
+  depends_on: [ttl-and-remove]
+  command: >-
+    set -e; S="${AO_HOME}/config/secrets/dnsm"; C="${AO_HOME}/config/dnsm/dnsm.yaml";
+    cp -p "$S/tsig-ao-dnsm" "$S/tsig.kept"; head -c 32 /dev/urandom | base64 > "$S/tsig-ao-dnsm";
+    rc=0; aoex dnsm list records --zone dnsm.test > /dev/null 2> "${WORK}/badsig.err" || rc=$?; cat "${WORK}/badsig.err"; test "$rc" -eq 3; grep -q 'NOTAUTH .*BADSIG\|BADSIG' "${WORK}/badsig.err";
+    rc=0; aoex dnsm add record --zone dnsm.test --name x --type A --value 192.0.2.9 --dry-run false > /dev/null 2> "${WORK}/badsig2.err" || rc=$?; test "$rc" -eq 3;
+    cp -p "$S/tsig.kept" "$S/tsig-ao-dnsm"; sed -i 's/key_name: ao-dnsm/key_name: no-such-key/' "$C";
+    rc=0; aoex dnsm list records --zone dnsm.test > /dev/null 2> "${WORK}/badkey.err" || rc=$?; cat "${WORK}/badkey.err"; test "$rc" -eq 3; grep -q 'BADKEY' "${WORK}/badkey.err";
+    sed -i 's/key_name: no-such-key/key_name: ao-dnsm/' "$C";
+    aoex dnsm plan zone --zone dnsm.test 2> "${WORK}/p.err" > /dev/null; grep -q 'plan dnsm.test: 3 change(s)' "${WORK}/p.err";
+    ! grep -rqF "$(cat "$S/tsig-ao-dnsm")" "${WORK}"/*.err "${WORK}"/*.txt "${WORK}"/*.json "${AO_DATA}"
+- name: the-server-is-gone
+  depends_on: [what-bind-refuses]
+  command: >-
+    bash "${REPO}/specs/example/fixtures/bind.sh" stop "${WORK}/bind"
+edges:
+- from: a-name-server-of-this-run
+  to: import-and-apply-every-type
+- from: import-and-apply-every-type
+  to: ttl-and-remove
+- from: ttl-and-remove
+  to: what-bind-refuses
+- from: what-bind-refuses
+  to: the-server-is-gone

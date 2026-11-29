@@ -1,0 +1,97 @@
+# AO workflow — scenario: record-changes-check
+#
+# ONE CHANGE AT A TIME, THEN ASKED OF THE NAME SERVERS: on the
+# non-production zone lab.example.net (no second person) a record is added
+# (a dry run first: nothing at the stand-in), its time to live set, and
+# removed — each an audit line; adding it twice is no change; a CNAME beside
+# the A is refused before anything is sent; a time to live ClouDNS does not
+# take is refused before any call. On the production zone example.net a
+# change without the approval of exactly its digest is refused (DNSM1006E).
+# check record asks the name server stand-in (answering from the same state
+# the API writes): the new record answered, a wrong expected value a
+# mismatch (exit 1, DNSM1013W, DNSM1014E); while the server is stale (it
+# answers the state before) the wait gives up at its ceiling, and once it
+# catches up within the wait the check passes. check zone asks every set of
+# a desired-state file — with no provider spoken to.
+name: record-changes-check
+description: |-
+  Scenario: dnsm add record | set ttl | remove record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval refused DNSM1006E) and check record | check zone against a name-server stand-in — answered, a mismatch exit 1 (DNSM1013W/DNSM1014E), a stale server waited for until its ceiling and until it catches up.
+runner: shell
+variables:
+  WORK: ''   # the scratch for captures. Required.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    FOUR_EYES_LOG: $CASE_TMP/work/four-eyes.log
+tier: single-fake
+audience: quick
+kinds: [cli, integration]
+tasks:
+- name: start-the-fake-estate
+  command: >-
+    set -e; mkdir -p "${WORK}" "${HOME}"; bash "${REPO}/specs/test/cli/fixtures/fake-estate.sh" start "${WORK}/fake";
+    echo "AO_DNSM_FOUR_EYES_AOEX=${REPO}/specs/test/cli/fixtures/standins/aoex-four-eyes" > "${AO_HOME}/config/dnsm/dnsm.env"
+- name: add-set-remove
+  depends_on: [start-the-fake-estate]
+  command: >-
+    set -e; z=lab.example.net; cp "${WORK}/fake/state.json" "${WORK}/s0.json";
+    aoex dnsm add record --zone $z --name www --type A --value 192.0.2.7 --ttl 300 2> "${WORK}/dry.err"; grep -q '^DNSM8120I .*DRY RUN: nothing changed — aoex dnsm add record: add www 300 A 192.0.2.7 at cloudns for lab.example.net, digest [0-9a-f]\{12\}$' "${WORK}/dry.err";
+    cmp -s "${WORK}/s0.json" "${WORK}/fake/state.json";
+    aoex dnsm add record --zone $z --name www --type A --value 192.0.2.7 --ttl 300 --dry-run false 2> "${WORK}/add.err"; grep -q '^DNSM1010I add record lab.example.net: 1 of 1 change(s) made at cloudns' "${WORK}/add.err";
+    aoex dnsm add record --zone $z --name www.lab.example.net. --type a --value 192.0.2.7 --ttl 300 --dry-run false 2> "${WORK}/again.err"; grep -q '^DNSM1021I nothing to change in lab.example.net' "${WORK}/again.err";
+    rc=0; aoex dnsm add record --zone $z --name www --type CNAME --value ao01.example.net --dry-run false 2> "${WORK}/cn.err" || rc=$?; test "$rc" -eq 3; grep -q 'add record: www: a CNAME and other records at one name' "${WORK}/cn.err";
+    rc=0; aoex dnsm add record --zone $z --name x --type A --value 192.0.2.8 --ttl 120 --dry-run false 2> "${WORK}/ttl.err" || rc=$?; test "$rc" -eq 3; grep -q 'ttl 120: ClouDNS takes 60, 300, 900' "${WORK}/ttl.err";
+    aoex dnsm set ttl --zone $z --name www --type A --ttl 60 --dry-run false 2> "${WORK}/set.err"; grep -q 'applied: set-ttl www A 192.0.2.7 300 → 60' "${WORK}/set.err";
+    rc=0; aoex dnsm set ttl --zone $z --name nope --type A --ttl 60 2> "${WORK}/nope.err" || rc=$?; test "$rc" -eq 3; grep -q '^DNSM1020E no record nope A in lab.example.net' "${WORK}/nope.err";
+    out=$(aoex dnsm list records --zone $z --name www); grep -q '^www  *60  *A  *192.0.2.7' <<<"$out";
+    aoex dnsm list audit --zone $z --output json > "${WORK}/a.json";
+    python3 -c 'import json,sys; e=json.load(open(sys.argv[1]))["entries"]; assert [x["action"] for x in e] == ["set-ttl", "add"] and e[0]["old_ttl"] == 300 and e[0]["ttl"] == 60, e' "${WORK}/a.json"
+- name: production-needs-its-approval
+  depends_on: [add-set-remove]
+  command: >-
+    set -e; cp "${WORK}/fake/state.json" "${WORK}/s1.json";
+    rc=0; aoex dnsm remove record --zone example.net --name www --type A --dry-run false 2> "${WORK}/p.err" || rc=$?; test "$rc" -eq 3;
+    grep -q "^DNSM1006E four eyes: the changes [0-9a-f]\{12\} of the production zone example.net" "${WORK}/p.err"; grep -q -- '--verb remove-record --param changes=' "${WORK}/four-eyes.log";
+    cmp -s "${WORK}/s1.json" "${WORK}/fake/state.json"
+- name: check-record-against-the-name-server
+  depends_on: [production-needs-its-approval]
+  command: >-
+    set -e; ns="127.0.0.1:$(cat "${WORK}/fake/dns-port")"; z=lab.example.net;
+    aoex dnsm check record --zone $z --name www --type A --nameservers "$ns" 2> "${WORK}/c1.err" > "${WORK}/c1.txt"; grep -q "^DNSM1012I check www.lab.example.net A: every server (1) answers 192.0.2.7" "${WORK}/c1.err";
+    rc=0; aoex dnsm check record --zone $z --name www --type A --value 192.0.2.99 --nameservers "$ns" 2> "${WORK}/c2.err" > /dev/null || rc=$?; test "$rc" -eq 1;
+    grep -q "^DNSM1013W check www.lab.example.net A: $ns answers 192.0.2.7 (NOERROR) — expected 192.0.2.99" "${WORK}/c2.err"; grep -q '^DNSM1014E check: 1 of 1 answer(s) are not what is expected after 0 s' "${WORK}/c2.err";
+    cp "${WORK}/fake/state.json" "${WORK}/fake/stale.state"; touch "${WORK}/fake/stale";
+    aoex dnsm remove record --zone $z --name www --type A --value 192.0.2.7 --dry-run false 2> /dev/null;
+    rc=0; aoex dnsm check record --zone $z --name www --type A --value '' --nameservers "$ns" --wait-for 2 --output json > "${WORK}/c3.json" 2> "${WORK}/c3.err" || rc=$?; test "$rc" -eq 1;
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["expected"] == [] and d["expected_from"] == "the provider" and d["answers"][0]["values"] == ["192.0.2.7"] and d["waited_s"] >= 1, d' "${WORK}/c3.json";
+    ( sleep 2; rm -f "${WORK}/fake/stale" ) &
+    aoex dnsm check record --zone $z --name www --type A --nameservers "$ns" --wait-for 20 --output json > "${WORK}/c4.json";
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["all_match"] and d["answers"][0]["values"] == [] and d["waited_s"] >= 1, d' "${WORK}/c4.json"
+- name: check-zone-from-a-file-alone
+  depends_on: [check-record-against-the-name-server]
+  command: >-
+    set -e; ns="127.0.0.1:$(cat "${WORK}/fake/dns-port")";
+    printf '%s\n' 'zone: example.net' 'records:' "  - { name: '@', type: MX, value: '10 mx.example.net' }" '  - { name: wiki, type: CNAME, value: ao01.example.net, ttl: 300 }' > "${WORK}/ex.yaml";
+    : > "${WORK}/fake/api.log";
+    AO_DNSM_CONFIG_FILE="${WORK}/none.yaml" aoex dnsm check zone --file "${WORK}/ex.yaml" --nameservers "$ns" > "${WORK}/z.txt"; grep -q '^wiki  *CNAME  *ao01.example.net  *1/1' "${WORK}/z.txt"; test ! -s "${WORK}/fake/api.log";
+    echo "  - { name: www, type: A, value: 192.0.2.250 }" >> "${WORK}/ex.yaml";
+    rc=0; aoex dnsm check zone --file "${WORK}/ex.yaml" --nameservers "$ns" > /dev/null 2> "${WORK}/z.err" || rc=$?; test "$rc" -eq 1; grep -q 'www.example.net A: .* answers 192.0.2.1 (NOERROR) — expected 192.0.2.250' "${WORK}/z.err";
+    rc=0; aoex dnsm check zone --zone example.net --nameservers "$ns" 2> "${WORK}/nf.err" || rc=$?; test "$rc" -eq 3; grep -q '^DNSM1025E check zone: example.net has no desired-state file' "${WORK}/nf.err"
+- name: stop-the-fake-estate
+  depends_on: [check-zone-from-a-file-alone]
+  command: >-
+    bash "${REPO}/specs/test/cli/fixtures/fake-estate.sh" stop "${WORK}/fake"
+edges:
+- from: start-the-fake-estate
+  to: add-set-remove
+- from: add-set-remove
+  to: production-needs-its-approval
+- from: production-needs-its-approval
+  to: check-record-against-the-name-server
+- from: check-record-against-the-name-server
+  to: check-zone-from-a-file-alone
+- from: check-zone-from-a-file-alone
+  to: stop-the-fake-estate

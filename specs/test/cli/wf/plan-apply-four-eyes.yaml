@@ -1,0 +1,116 @@
+# AO workflow — scenario: plan-apply-four-eyes
+#
+# THE DESIRED STATE MADE SO, UNDER FOUR EYES: a desired-state file of the
+# production zone example.net (wiki moved to ao02, www gets a second address
+# and ttl 300, a CAA added, the TXT left out — not managed, so left) is
+# planned: the changes in apply's order, a digest. apply is a dry run unless
+# told: nothing changes at the ClouDNS stand-in and no audit is written.
+# --dry-run false without a second person's approval is refused (DNSM1006E)
+# and says how to ask (DNSM1023I) — the four-eyes call names exactly the
+# digest; with the approval granted for that digest the changes are made one
+# by one, each a hash-chained audit line, and the zone planned again holds
+# what the file says. cert's `_acme-challenge` record survives `prune: true`.
+# The non-production zone lab.example.net applies with no second person. A
+# CNAME beside an A the provider keeps is a conflict: refused, nothing made.
+# A broken audit chain is found.
+name: plan-apply-four-eyes
+description: |-
+  Scenario: dnsm plan zone + apply zone against a ClouDNS stand-in — the plan's order and digest, the dry run by default changes nothing, four eyes refused without the approval of exactly the digest (DNSM1006E, DNSM1023I) and applied with it, audit lines chained (list audit), the zone planned again clean, prune keeps _acme-challenge, a non-production zone without four eyes, a conflict refused, a broken chain DNSM1022E.
+runner: shell
+variables:
+  WORK: ''   # the scratch for captures. Required.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    FOUR_EYES_LOG: $CASE_TMP/work/four-eyes.log
+    FOUR_EYES_GRANTED: $CASE_TMP/work/granted
+    FOUR_EYES_DIGEST: $CASE_TMP/work/digest
+tier: single-fake
+audience: quick
+kinds: [cli, integration]
+tasks:
+- name: start-and-write-the-desired-state
+  command: >-
+    set -e; mkdir -p "${WORK}" "${HOME}"; bash "${REPO}/specs/test/cli/fixtures/fake-estate.sh" start "${WORK}/fake";
+    mkdir -p "${AO_HOME}/config/dnsm/zones"; echo "AO_DNSM_FOUR_EYES_AOEX=${REPO}/specs/test/cli/fixtures/standins/aoex-four-eyes" > "${AO_HOME}/config/dnsm/dnsm.env";
+    printf '%s\n' 'zone: example.net' 'ttl: 3600' 'records:' '  - { name: wiki, type: CNAME, value: ao02.example.net, ttl: 300 }' '  - { name: www, type: A, values: [192.0.2.1, 192.0.2.2], ttl: 300 }'
+    "  - { name: '@', type: CAA, value: '0 issue \"letsencrypt.org\"' }" "  - { name: '@', type: MX, value: '10 mx.example.net' }" > "${AO_HOME}/config/dnsm/zones/example.net.yaml"
+- name: plan-and-dry-run
+  depends_on: [start-and-write-the-desired-state]
+  command: >-
+    set -e;
+    aoex dnsm plan zone --zone example.net > "${WORK}/plan.txt" 2> "${WORK}/plan.err"; cat "${WORK}/plan.txt" "${WORK}/plan.err";
+    grep -q '^DNSM1004I plan example.net: 5 change(s), 1 unchanged, 4 left as they are — digest [0-9a-f]\{12\}$' "${WORK}/plan.err";
+    aoex dnsm plan zone --zone example.net --output json > "${WORK}/plan.json";
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["digest"], end="", file=open(sys.argv[2], "w"));
+    assert [c["line"] for c in d["changes"]] == ["remove wiki 300 CNAME ao01.example.net", "add www 300 A 192.0.2.2", "add @ 3600 CAA 0 issue \"letsencrypt.org\"", "add wiki 300 CNAME ao02.example.net", "set-ttl www A 192.0.2.1 3600 → 300"], d["changes"];
+    assert d["production"] is True and d["conflicts"] == [] and d["changes"][0]["id"] == "1004", d' "${WORK}/plan.json" "${WORK}/digest";
+    cp "${WORK}/fake/state.json" "${WORK}/before.json";
+    aoex dnsm apply zone --zone example.net > "${WORK}/dry.txt" 2> "${WORK}/dry.err";
+    grep -q "DRY RUN: nothing changed — aoex dnsm apply zone: 5 change(s) at cloudns for example.net, digest $(cat "${WORK}/digest"); four eyes: aoex user authorize --family dnsm --verb apply-zone --param changes=$(cat "${WORK}/digest") --four-eyes, then --changes-approval <id>" "${WORK}/dry.err";
+    cmp -s "${WORK}/before.json" "${WORK}/fake/state.json"; test ! -e "${AO_DATA}/dnsm/audit.jsonl"; test ! -e "${WORK}/four-eyes.log"
+- name: four-eyes-refused-then-granted
+  depends_on: [plan-and-dry-run]
+  command: >-
+    set -e; d="$(cat "${WORK}/digest")";
+    rc=0; aoex dnsm apply zone --zone example.net --dry-run false > "${WORK}/no.txt" 2> "${WORK}/no.err" || rc=$?; cat "${WORK}/no.err"; test "$rc" -eq 3;
+    grep -q "^DNSM1006E four eyes: the changes $d of the production zone example.net need a second person's approval" "${WORK}/no.err";
+    grep -q "^DNSM1023I ask for it as the account the change is made as: aoex user request approval --for \"aoex dnsm apply-zone --changes $d\"" "${WORK}/no.err";
+    grep -q "^user authorize --family dnsm --verb apply-zone --param changes=$d --permission change --four-eyes --output json$" "${WORK}/four-eyes.log";
+    cmp -s "${WORK}/before.json" "${WORK}/fake/state.json"; test ! -e "${AO_DATA}/dnsm/audit.jsonl";
+    echo ap-7f3e > "${WORK}/granted";
+    aoex dnsm apply zone --zone example.net --dry-run false --changes-approval ap-7f3e > "${WORK}/yes.txt" 2> "${WORK}/yes.err"; cat "${WORK}/yes.err";
+    grep -q '^DNSM1007I four eyes: four eyes: approval ap-7f3e of another account (approval ap-7f3e, used)$' "${WORK}/yes.err";
+    test "$(grep -c '^DNSM1008I applied: ' "${WORK}/yes.err")" -eq 5;
+    grep -q "^DNSM1010I apply zone example.net: 5 of 5 change(s) made at cloudns — digest $d" "${WORK}/yes.err"; ! grep -q DNSM1011W "${WORK}/yes.err" || exit 1;
+    aoex dnsm plan zone --zone example.net 2> "${WORK}/again.err" > /dev/null; grep -q 'plan example.net: 0 change(s), 5 unchanged' "${WORK}/again.err";
+    aoex dnsm list audit --output json > "${WORK}/audit.json" 2> "${WORK}/audit.err"; grep -q '^DNSM1027I the audit .*: 5 line(s), the chain whole' "${WORK}/audit.err";
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); e=d["entries"];
+    assert d["chain"] == "whole" and len(e) == 5 and all(x["approval"] == "ap-7f3e" and x["digest"] == open(sys.argv[2]).read() and x["outcome"] == "applied" for x in e), e;
+    assert e[-1]["action"] == "remove" and e[-1]["type"] == "CNAME" and e[0]["action"] == "set-ttl", (e[-1], e[0])' "${WORK}/audit.json" "${WORK}/digest";
+    ! grep -qF 'fake-pa55' "${AO_DATA}/dnsm/audit.jsonl" "${WORK}/yes.txt" "${WORK}/yes.err"
+- name: prune-keeps-acme-and-the-zones-ns
+  depends_on: [four-eyes-refused-then-granted]
+  command: >-
+    set -e; f="${AO_HOME}/config/dnsm/zones/example.net.yaml"; echo 'prune: true' >> "$f";
+    aoex dnsm plan zone --zone example.net --output json > "${WORK}/prune.json";
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert [c["line"] for c in d["changes"]] == ["remove @ 3600 TXT v=spf1 -all"], d["changes"]; assert d["left"] == 3, d' "${WORK}/prune.json";
+    sed -i '/^prune: true$/d' "$f"
+- name: lab-zone-without-four-eyes-and-a-conflict
+  depends_on: [prune-keeps-acme-and-the-zones-ns]
+  command: >-
+    set -e; f="${WORK}/lab.yaml";
+    printf '%s\n' 'zone: lab.example.net' 'production: false' 'records:' '  - { name: old, type: CNAME, value: ao01.example.net, ttl: 300 }' > "$f";
+    rc=0; aoex dnsm apply zone --file "$f" --dry-run false > "${WORK}/c.txt" 2> "${WORK}/c.err" || rc=$?; cat "${WORK}/c.err"; test "$rc" -eq 3;
+    grep -q '^DNSM1005E plan lab.example.net: old: a CNAME beside A after the plan' "${WORK}/c.err"; grep -q 'the plan has 1 conflict(s) — nothing made' "${WORK}/c.err";
+    printf '%s\n' 'zone: lab.example.net' 'production: false' 'records:' '  - { name: new, type: A, value: 192.0.2.60, ttl: 300 }' > "$f";
+    : > "${WORK}/four-eyes.log";
+    aoex dnsm apply zone --file "$f" --dry-run false 2> "${WORK}/lab.err"; cat "${WORK}/lab.err";
+    grep -q '^DNSM1007I four eyes: not a production zone (production: false) — no second person asked' "${WORK}/lab.err"; test ! -s "${WORK}/four-eyes.log";
+    out=$(aoex dnsm list records --zone lab.example.net --name new); grep -q '^new  *300  *A  *192.0.2.60' <<<"$out"
+- name: a-broken-chain-is-found
+  depends_on: [lab-zone-without-four-eyes-and-a-conflict]
+  command: >-
+    set -e; a="${AO_DATA}/dnsm/audit.jsonl"; test "$(wc -l < "$a")" -eq 6;
+    sed -i '4s/ao02.example.net/ao09.example.net/' "$a"; grep -q ao09 "$a";
+    rc=0; aoex dnsm list audit 2> "${WORK}/b.err" > /dev/null || rc=$?; test "$rc" -eq 3; grep -q "^DNSM1022E the audit $a does not verify — line 5 is broken" "${WORK}/b.err"
+- name: stop-the-fake-estate
+  depends_on: [a-broken-chain-is-found]
+  command: >-
+    bash "${REPO}/specs/test/cli/fixtures/fake-estate.sh" stop "${WORK}/fake"
+edges:
+- from: start-and-write-the-desired-state
+  to: plan-and-dry-run
+- from: plan-and-dry-run
+  to: four-eyes-refused-then-granted
+- from: four-eyes-refused-then-granted
+  to: prune-keeps-acme-and-the-zones-ns
+- from: prune-keeps-acme-and-the-zones-ns
+  to: lab-zone-without-four-eyes-and-a-conflict
+- from: lab-zone-without-four-eyes-and-a-conflict
+  to: a-broken-chain-is-found
+- from: a-broken-chain-is-found
+  to: stop-the-fake-estate

@@ -305,6 +305,8 @@ mod tests {
         assert_eq!(fqdn(Z, "wiki"), "wiki.example.net");
     }
 
+    // tests: add record
+    // tests: list records
     #[test]
     fn every_type_has_one_canonical_value() {
         for (t, given, want) in [

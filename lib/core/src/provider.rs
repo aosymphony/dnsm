@@ -188,6 +188,7 @@ impl Provider for Memory {
 mod tests {
     use super::*;
 
+    // tests: list providers
     #[test]
     fn the_catalogue_names_built_and_designed_kinds() {
         assert_eq!(kind("cloudns").unwrap().state, "live");

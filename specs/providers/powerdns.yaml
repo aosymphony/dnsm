@@ -1,0 +1,21 @@
+# dnsm's manifest part for this provider (ao-ao/docs/md/provider-concept.md
+# §2.3): a DESIGN — no code yet. Checked by `aoex prvd check`.
+provider: powerdns
+title: PowerDNS Authoritative Server
+vendor: PowerDNS.COM BV (Open-Xchange)
+what: "the PowerDNS authoritative name server — its HTTP API holds the zones as record sets; until the API provider is built, a PowerDNS server with dnsupdate=yes and a TSIG key is reached through dnsm's rfc2136 provider"
+class: other
+version: 0.0.1
+state: planned
+licence: MPL-2.0
+docs: [docs/md/providers.md]
+delivery:
+  external: {}
+contributes:
+  - point: dnsm.dns-provider@1
+    name: powerdns
+    load: builtin
+    crate: dnsm-powerdns
+    operations: [list-zones, list-records, add, remove, set-ttl]
+    state: planned
+    note: "DESIGN (docs/md/providers.md § PowerDNS): GET /api/v1/servers/<server_id>/zones (list zones), GET …/zones/<zone>. (the rrsets), PATCH …/zones/<zone>. with rrsets changetype REPLACE (the set's values and ttl — an add, a removal or a ttl is the set sent whole) or DELETE; X-API-Key named by reference (api_key_ref); https or the loopback. Testable in podman (powerdns/pdns-auth with the sqlite backend). Today: kind rfc2136 against PowerDNS with dnsupdate=yes and allow-dnsupdate-from, TSIG-ALLOW-DNSUPDATE metadata"

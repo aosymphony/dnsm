@@ -1,0 +1,37 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh dnsm example zone-records
+#
+# WHAT THE ESTATE'S DNS HOLDS, as it stands: the provider kinds and the
+# configured providers (no secret read), the zones, one zone's records and
+# one name's records. Every call is a read.
+
+name: zone-records
+kind: complex
+group: execute
+card: list records
+description: |-
+  List the providers, the zones, a zone's records and one name's records — reads only.
+runner: shell
+variables:
+  ZONE: 'aomation.net'   # --zone: the zone whose records are listed
+  NAME: 'wiki'           # --name: the name shown
+tasks:
+- name: providers
+  command: >-
+    aoex dnsm list providers
+- name: zones
+  command: >-
+    aoex dnsm list zones
+- name: records
+  command: >-
+    aoex dnsm list records --zone "${ZONE}"
+- name: record
+  command: >-
+    aoex dnsm show record --zone "${ZONE}" --name "${NAME}"
+edges:
+- from: providers
+  to: zones
+- from: zones
+  to: records
+- from: records
+  to: record

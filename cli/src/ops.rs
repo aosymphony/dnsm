@@ -56,16 +56,16 @@ impl Env {
         let data = command_spec::access_token::ao_data_here();
         let envfile = std::fs::read_to_string(home.join("config").join("dnsm").join("dnsm.env")).unwrap_or_default();
         let setting = |k: &str| std::env::var(k).ok().filter(|v| !v.trim().is_empty()).or_else(|| fndn_prim::envfile::value(&envfile, k).map(str::to_string)).unwrap_or_default();
-        let timeout = setting("AO_DNSM_TIMEOUT").trim_end_matches('s').parse::<u64>().ok().filter(|t| (1..=600).contains(t)).unwrap_or(30);
+        let timeout = setting("AO_DNSM_PROVIDER_TIMEOUT").trim_end_matches('s').parse::<u64>().ok().filter(|t| (1..=600).contains(t)).unwrap_or(30);
         let aoex = {
-            let a = setting("AO_DNSM_AOEX");
+            let a = setting("AO_DNSM_FOUR_EYES_AOEX");
             if a.is_empty() {
                 "aoex".into()
             } else {
                 a
             }
         };
-        Env { paths: Paths::new(&home, &data, &setting("AO_DNSM_CONFIG")), timeout, aoex }
+        Env { paths: Paths::new(&home, &data, &setting("AO_DNSM_CONFIG_FILE")), timeout, aoex }
     }
 }
 
@@ -564,7 +564,7 @@ pub fn apply_zone(env: &Env, zone_name: &str, file: &str, provider: &str, dry_ru
     }
     if dry_run {
         let eyes = if z.production {
-            format!("four eyes: aoex user authorize --family dnsm --verb apply-zone --param changes={} --four-eyes --approval <id>", pl.digest)
+            format!("four eyes: aoex user authorize --family dnsm --verb apply-zone --param changes={} --four-eyes, then --changes-approval <id>", pl.digest)
         } else {
             "not a production zone: no second person".into()
         };
@@ -811,15 +811,15 @@ pub fn check_zone(env: &Env, zone_name: &str, file: &str, wait_for: u64, nameser
 pub fn import_zone(env: &Env, zone_name: &str, from: ImportFrom, file: &str, provider: &str, dry_run: bool, output: Output) -> Result<ExitCode, Fail> {
     let cfg = config(env)?;
     dnsm_core::model::check_zone(zone_name).map_err(|e| fail(3, 1002, &[("zone", zone_name), ("reason", &e)]))?;
+    if from == ImportFrom::File && file.is_empty() {
+        return Err(fail(3, 1015, &[("file", "(empty)"), ("reason", "--from file reads a zone file: name it with --file")]));
+    }
     let target = env.paths.zone_file(zone_name);
     if target.exists() && !dry_run {
         return Err(fail(3, 1017, &[("file", &target.display().to_string())]));
     }
     let (records, skipped, source, prov) = match from {
         ImportFrom::File => {
-            if file.is_empty() {
-                return Err(fail(3, 1015, &[("file", "(empty)"), ("reason", "--from file reads a zone file: name it with --file")]));
-            }
             let text = std::fs::read_to_string(file).map_err(|e| fail(3, 1015, &[("file", file), ("reason", &e.to_string())]))?;
             let r = zonefile::read(zone_name, &text).map_err(|e| fail(3, 1015, &[("file", file), ("reason", &e)]))?;
             let prov = zone_ctx(&cfg, &env.paths, Some(zone_name), None, provider).map(|z| z.provider).ok();
