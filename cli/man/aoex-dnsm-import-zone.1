@@ -1,0 +1,70 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-dnsm-import-zone 1  "aoex-dnsm-import-zone " 
+.SH NAME
+aoex\-dnsm\-import\-zone \- The zone\*(Aqs desired\-state file (`$AO_HOME/config/dnsm/zones/<zone>.yaml`) written from what its provider holds, or from a zone file
+.SH SYNOPSIS
+\fBaoex\-dnsm\-import\-zone\fR <\fB\-\-zone\fR> [\fB\-\-from\fR] [\fB\-\-file\fR] [\fB\-\-provider\fR] [\fB\-\-dry\-run\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+The zone\*(Aqs desired\-state file (`$AO_HOME/config/dnsm/zones/<zone>.yaml`) written from what its provider holds, or from a zone file.
+.PP
+The file names every record set as it is (prune false, cert\*(Aqs `_acme\-challenge` names kept): a plan right after says nothing to change. A file there already is never overwritten (DNSM1017E). The types dnsm does not manage are left out and counted. \-\-dry\-run: the file printed, nothing written. Exit 0; 3 refused.
+.SH OPTIONS
+.TP
+\fB\-\-zone\fR \fI<ZONE>\fR
+The zone (aomation.net)
+.TP
+\fB\-\-from\fR \fI<FROM>\fR [default: provider]
+What the records are read from: provider (the zone\*(Aqs provider), file (a zone file, \-\-file)
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+provider
+.IP \(bu 2
+file
+.RE
+.TP
+\fB\-\-file\fR \fI<FILE>\fR [default: ]
+The zone file (with \-\-from file)
+.TP
+\fB\-\-provider\fR \fI<PROVIDER>\fR [default: ]
+The provider; empty = the zone\*(Aqs
+.TP
+\fB\-\-dry\-run\fR [\fI<DRY_RUN>\fR] [default: false]
+true = print the file, write nothing
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
+.TP
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+text for a person, json for a program, yaml
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.IP \(bu 2
+yaml
+.RE
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.SH EXTRA
+Examples:
+  aoex dnsm import zone \-\-zone aomation.net
+  aoex dnsm import zone \-\-zone lab.example.net \-\-from file \-\-file lab.zone
+  aoex dnsm import zone \-\-zone aomation.net \-\-dry\-run

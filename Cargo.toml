@@ -1,0 +1,60 @@
+# Workspace of the family `dnsm` — DNS MANAGEMENT: the estate's zones and
+# records at their DNS providers, kept as desired state. A zone's records are
+# written down in a file (`$AO_HOME/config/dnsm/zones/<zone>.yaml`); `plan`
+# says how the provider differs, `apply` makes it so — dry run by default,
+# four eyes for a production zone, every change an audit line.
+#
+# lib/core    (dnsm-core)    the model (zones, records A AAAA CNAME TXT MX CAA
+#                            SRV NS PTR), the desired-state file, the plan and
+#                            its digest, the provider seam, the DNS messages
+#                            (RFC 1035 questions, RFC 2136 updates, AXFR, TSIG),
+#                            the check against the authoritative servers, zone
+#                            files, the hash-chained audit, the challenge hook
+#                            cert's dns-01 stands on
+# lib/cloudns (dnsm-cloudns) ClouDNS's HTTP API (API user or sub-user, by id or
+#                            by name), paced, its refusals in their meaning
+# lib/rfc2136 (dnsm-rfc2136) any server that takes TSIG-signed dynamic updates
+#                            (BIND, Knot, PowerDNS, Windows DNS): records read
+#                            by a signed zone transfer, written by an update
+# cli         (aoex-dnsm)    `aoex dnsm <verb> <object>`
+#
+# Cross-repo deps resolve via git tags; local co-dev overrides live in the
+# gitignored .cargo/config.toml [patch] blocks.
+[workspace]
+resolver = "2"
+members = ["lib/core", "lib/cloudns", "lib/rfc2136", "cli"]
+
+[workspace.package]
+version      = "1.0.0"
+edition      = "2021"
+rust-version = "1.94.1"
+license      = "MPL-2.0"
+authors      = ["AOmation GmbH <info@aomation.de>"]
+readme       = "README.md"
+
+[workspace.dependencies]
+dnsm-core    = { path = "lib/core" }
+dnsm-cloudns = { path = "lib/cloudns" }
+dnsm-rfc2136 = { path = "lib/rfc2136" }
+# THE FLEET POLICY and the CLI surface spec (gen-specs-cli), as every family
+command-spec = { git = "https://github.com/aosymphony/clap.git", tag = "v1.1.35", features = ["clap-bridge"] }
+# the fleet primitives: secret references (env:, file:, safe://, vault:, credential:) and the hash-chained journal
+fndn-prim    = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.35", features = ["journal"] }
+# THE AO TLS provider (aws-lc-rs, hybrid post-quantum key exchange first) under the providers' HTTP
+fndn-tls     = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.35" }
+clap         = { version = "4", features = ["derive", "env", "string"] }
+clap_mangen  = "0.2"
+serde        = { version = "1", features = ["derive"] }
+serde_json   = "1"
+serde_yaml   = "0.9"
+time         = { version = "0.3", features = ["formatting"] }
+sha2         = "0.10"
+# the TSIG signature of an RFC 2136 update and zone transfer (HMAC) — the provider the TLS stack uses
+aws-lc-rs    = "1"
+base64       = "0.22"
+zeroize      = "1"
+# the providers' HTTP (the ClouDNS API): blocking, TLS on the AO provider (no provider of its own)
+ureq         = { version = "3", default-features = false, features = ["rustls-no-provider", "json"] }
+rustls-pki-types    = { version = "1.9", features = ["std"] }
+rustls-native-certs = "0.7"
+tempfile     = "3"

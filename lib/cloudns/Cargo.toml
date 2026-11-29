@@ -1,0 +1,29 @@
+[package]
+name = "dnsm-cloudns"
+description = "AO Platform — DNS management: the ClouDNS provider (its HTTP API; the API user or an API sub-user by its number or its name), every call paced, a refusal said with what it means for the estate"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+readme.workspace = true
+publish = false
+
+[lib]
+name = "dnsm_cloudns"
+path = "src/lib.rs"
+
+[dependencies]
+dnsm-core  = { workspace = true }
+fndn-prim  = { workspace = true }
+fndn-tls   = { workspace = true }
+serde      = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml = { workspace = true }
+zeroize    = { workspace = true }
+ureq       = { workspace = true }
+rustls-pki-types    = { workspace = true }
+rustls-native-certs = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

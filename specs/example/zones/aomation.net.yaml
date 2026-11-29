@@ -1,0 +1,67 @@
+# THE ZONE aomation.net AS IT IS (2026-11-29, read from ClouDNS by `aoex dnsm import zone` — the live read-only test of lane v1147-dnsm); the starting point of its desired state
+zone: aomation.net
+ttl: 3600
+prune: false
+keep:
+- _acme-challenge*
+records:
+- name: '*.apps'
+  type: CNAME
+  value: ao02.aomation.net
+  ttl: 300
+- name: '*.lab'
+  type: CNAME
+  value: ao02.aomation.net
+- name: '@'
+  type: TXT
+  value: v=spf1 -all
+- name: '@'
+  type: MX
+  value: 0 .
+- name: '@'
+  type: CAA
+  value: 0 issue "letsencrypt.org"
+- name: '@'
+  type: NS
+  values:
+  - pns31.cloudns.net
+  - pns32.cloudns.net
+  - pns33.cloudns.net
+  - pns34.cloudns.net
+- name: _dmarc
+  type: TXT
+  value: v=DMARC1; p=reject
+- name: ao
+  type: CNAME
+  value: ao02.aomation.net
+- name: ao01
+  type: A
+  value: 185.35.147.18
+- name: ao02
+  type: A
+  value: 185.35.147.19
+- name: ao03
+  type: A
+  value: 185.35.147.20
+- name: ao3
+  type: CNAME
+  value: ao03.aomation.net
+- name: auth
+  type: CNAME
+  value: ao02.aomation.net
+- name: auth3
+  type: CNAME
+  value: ao03.aomation.net
+- name: authenticate
+  type: CNAME
+  value: ao02.aomation.net
+- name: authenticate3
+  type: CNAME
+  value: ao03.aomation.net
+- name: lab
+  type: CNAME
+  value: ao02.aomation.net
+- name: wiki
+  type: CNAME
+  value: ao02.aomation.net
+  ttl: 300

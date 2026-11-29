@@ -1,0 +1,47 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-dnsm-list-records 1  "aoex-dnsm-list-records " 
+.SH NAME
+aoex\-dnsm\-list\-records \- A zone\*(Aqs records at its provider: name, ttl, type, value — the types dnsm manages (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR)
+.SH SYNOPSIS
+\fBaoex\-dnsm\-list\-records\fR <\fB\-\-zone\fR> [\fB\-\-type\fR] [\fB\-\-name\fR] [\fB\-\-provider\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+A zone\*(Aqs records at its provider: name, ttl, type, value — the types dnsm manages (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR).
+.PP
+Read only. Each record says whether the zone\*(Aqs desired\-state file names its set (`managed`), and the provider\*(Aqs id where it has one. Exit 0; 3 the zone, the configuration or the provider does not hold.
+.SH OPTIONS
+.TP
+\fB\-\-zone\fR \fI<ZONE>\fR
+The zone (aomation.net)
+.TP
+\fB\-\-type\fR \fI<TYPE>\fR [default: ]
+Only records of this type (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR); empty = every type
+.TP
+\fB\-\-name\fR \fI<NAME>\fR [default: ]
+Only records of this name (relative to the zone, @ the zone itself, or the full name); empty = every name
+.TP
+\fB\-\-provider\fR \fI<PROVIDER>\fR [default: ]
+The provider; empty = the zone\*(Aqs (its file, dnsm.yaml)
+.TP
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+text for a person, json for a program, yaml
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.IP \(bu 2
+yaml
+.RE
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.SH EXTRA
+Examples:
+  aoex dnsm list records \-\-zone aomation.net
+  aoex dnsm list records \-\-zone aomation.net \-\-type CNAME
+  aoex dnsm list records \-\-zone aomation.net \-\-name wiki \-\-output json

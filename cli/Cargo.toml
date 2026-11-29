@@ -1,0 +1,33 @@
+[package]
+name = "aoex-dnsm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+readme.workspace = true
+description = "aoex dnsm — DNS management: list zones | records | providers | audit, show record, plan zone, apply zone, add | remove record, set ttl, check record | zone, import | export zone"
+publish = false
+
+[[bin]]
+name = "aoex-dnsm"
+path = "src/main.rs"
+
+[dependencies]
+dnsm-core    = { workspace = true }
+dnsm-cloudns = { workspace = true }
+dnsm-rfc2136 = { workspace = true }
+fndn-prim    = { workspace = true }
+command-spec = { workspace = true }
+clap         = { workspace = true }
+clap_mangen  = { workspace = true }
+serde        = { workspace = true }
+serde_json   = { workspace = true }
+serde_yaml   = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[build-dependencies]
+# build.rs: the release it was built from (command_spec::release::stamp)
+command-spec = { git = "https://github.com/aosymphony/clap.git", tag = "v1.1.35" }

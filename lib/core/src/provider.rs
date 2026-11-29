@@ -1,0 +1,202 @@
+//! THE PROVIDER SEAM: what a DNS provider does for dnsm — list its zones,
+//! list a zone's records, add one, remove one, change one's time to live —
+//! and the catalogue of the kinds dnsm knows, built or designed.
+//!
+//! A provider is made from its configuration entry by the provider crate of
+//! its kind (`dnsm-cloudns`, `dnsm-rfc2136`); a secret it needs is read when
+//! it is made, never kept beyond the command, never written anywhere.
+
+use serde::Serialize;
+
+use crate::model::{Record, ZoneInfo};
+
+/// What a DNS provider does.
+pub trait Provider: Send + Sync {
+    /// The kind's word (`cloudns`, `rfc2136`).
+    fn kind(&self) -> &'static str;
+    /// The zones this login reaches.
+    fn list_zones(&self) -> Result<Vec<ZoneInfo>, String>;
+    /// The records of `zone` dnsm manages (SOA and other types left out),
+    /// canonical, with the provider's ids where it has them.
+    fn list_records(&self, zone: &str) -> Result<Vec<Record>, String>;
+    /// Adds `record` to what its name holds; the provider's id when it says one.
+    fn add(&self, zone: &str, record: &Record) -> Result<Option<String>, String>;
+    /// Removes exactly `record` (a record as `list_records` gave it).
+    fn remove(&self, zone: &str, record: &Record) -> Result<(), String>;
+    /// Gives `record` the time to live `ttl`.
+    fn set_ttl(&self, zone: &str, record: &Record, ttl: u32) -> Result<(), String>;
+    /// Whether the provider says the zone is published on all its name
+    /// servers; `None` when it cannot say.
+    fn zone_updated(&self, _zone: &str) -> Option<Result<bool, String>> {
+        None
+    }
+    /// A time to live the provider takes (ClouDNS takes a list of values).
+    fn check_ttl(&self, _ttl: u32) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+/// One kind of the catalogue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Kind {
+    pub kind: &'static str,
+    /// `live` (built, used against the real service), `built` (built,
+    /// tested against a real server in a container), `design` (not built:
+    /// a configuration of it is refused when spoken to).
+    pub state: &'static str,
+    pub title: &'static str,
+    /// How it reads and writes, in one line.
+    pub how: &'static str,
+    /// The keys of its configuration entry (the secrets by reference).
+    pub keys: &'static str,
+}
+
+/// THE KINDS dnsm knows.
+pub const KINDS: &[Kind] = &[
+    Kind {
+        kind: "cloudns",
+        state: "live",
+        title: "ClouDNS",
+        how: "its HTTP API (api.cloudns.net): list-zones, records, add-record, mod-record, delete-record, is-updated; the API user or an API sub-user by number or by name; 4 calls a second at most",
+        keys: "auth_id_ref | sub_auth_id_ref | sub_auth_user_ref, auth_password_ref, api, min_interval_ms, retries",
+    },
+    Kind {
+        kind: "rfc2136",
+        state: "built",
+        title: "RFC 2136 dynamic update (BIND, Knot, PowerDNS, Windows DNS)",
+        how: "records read by a TSIG-signed zone transfer (AXFR), written by a TSIG-signed dynamic update to the zone's primary",
+        keys: "server, key_name, algorithm (hmac-sha256 | hmac-sha384 | hmac-sha512), secret_ref, transfer_server",
+    },
+    Kind {
+        kind: "powerdns",
+        state: "design",
+        title: "PowerDNS Authoritative HTTP API",
+        how: "GET /api/v1/servers/<server>/zones[/<zone>] for the record sets, PATCH with changetype REPLACE | DELETE per set; X-API-Key by reference (rfc2136 already reaches PowerDNS with dnsupdate=yes)",
+        keys: "api, server_id, api_key_ref",
+    },
+    Kind {
+        kind: "route53",
+        state: "design",
+        title: "Amazon Route 53",
+        how: "ListHostedZones, ListResourceRecordSets, ChangeResourceRecordSets (UPSERT | DELETE per set) signed SigV4 (fndn_prim::sigv4), GetChange for INSYNC as the zone's published answer",
+        keys: "access_key_id_ref, secret_access_key_ref, region, hosted_zone_id",
+    },
+    Kind {
+        kind: "infoblox",
+        state: "design",
+        title: "Infoblox NIOS (WAPI)",
+        how: "WAPI GET record:a | record:cname | … per zone and view, POST to add, PUT to change ttl, DELETE by _ref; basic auth by reference over https",
+        keys: "api, wapi_version, view, username_ref, password_ref, ca_file",
+    },
+    Kind {
+        kind: "bind",
+        state: "built",
+        title: "BIND 9 (by rfc2136)",
+        how: "the rfc2136 provider with BIND's update-policy and allow-transfer for the key — `kind: rfc2136`; listed so a reader looking for BIND finds it",
+        keys: "as rfc2136",
+    },
+];
+
+/// The catalogue's entry of `kind`.
+pub fn kind(kind: &str) -> Option<&'static Kind> {
+    KINDS.iter().find(|k| k.kind == kind)
+}
+
+/// A provider that does not exist yet: every call says so.
+pub struct Designed(pub &'static Kind);
+
+impl Designed {
+    fn no(&self) -> String {
+        format!("the provider kind {} ({}) is a design, not built yet — its plan: {}", self.0.kind, self.0.title, self.0.how)
+    }
+}
+
+impl Provider for Designed {
+    fn kind(&self) -> &'static str {
+        self.0.kind
+    }
+    fn list_zones(&self) -> Result<Vec<ZoneInfo>, String> {
+        Err(self.no())
+    }
+    fn list_records(&self, _zone: &str) -> Result<Vec<Record>, String> {
+        Err(self.no())
+    }
+    fn add(&self, _zone: &str, _record: &Record) -> Result<Option<String>, String> {
+        Err(self.no())
+    }
+    fn remove(&self, _zone: &str, _record: &Record) -> Result<(), String> {
+        Err(self.no())
+    }
+    fn set_ttl(&self, _zone: &str, _record: &Record, _ttl: u32) -> Result<(), String> {
+        Err(self.no())
+    }
+}
+
+/// A provider held in memory — the tests' and the dry run's stand-in.
+#[derive(Default)]
+pub struct Memory {
+    pub zones: std::sync::Mutex<std::collections::BTreeMap<String, Vec<Record>>>,
+}
+
+impl Memory {
+    pub fn with(zone: &str, records: Vec<Record>) -> Memory {
+        let m = Memory::default();
+        m.zones.lock().unwrap_or_else(|e| e.into_inner()).insert(zone.into(), records);
+        m
+    }
+    fn zone<T>(&self, zone: &str, f: impl FnOnce(&mut Vec<Record>) -> Result<T, String>) -> Result<T, String> {
+        let mut z = self.zones.lock().map_err(|e| e.to_string())?;
+        f(z.get_mut(zone).ok_or_else(|| format!("no zone {zone}"))?)
+    }
+}
+
+impl Provider for Memory {
+    fn kind(&self) -> &'static str {
+        "memory"
+    }
+    fn list_zones(&self) -> Result<Vec<ZoneInfo>, String> {
+        let z = self.zones.lock().map_err(|e| e.to_string())?;
+        Ok(z.iter().map(|(n, r)| ZoneInfo { name: n.clone(), kind: "primary".into(), records: Some(r.len() as u64) }).collect())
+    }
+    fn list_records(&self, zone: &str) -> Result<Vec<Record>, String> {
+        self.zone(zone, |r| Ok(r.clone()))
+    }
+    fn add(&self, zone: &str, record: &Record) -> Result<Option<String>, String> {
+        self.zone(zone, |r| {
+            let id = format!("m{}", r.len() + 1);
+            r.push(Record { id: Some(id.clone()), ..record.clone() });
+            Ok(Some(id))
+        })
+    }
+    fn remove(&self, zone: &str, record: &Record) -> Result<(), String> {
+        self.zone(zone, |r| {
+            r.retain(|x| x.key() != record.key());
+            Ok(())
+        })
+    }
+    fn set_ttl(&self, zone: &str, record: &Record, ttl: u32) -> Result<(), String> {
+        self.zone(zone, |r| {
+            for x in r.iter_mut().filter(|x| x.key() == record.key()) {
+                x.ttl = ttl;
+            }
+            Ok(())
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_catalogue_names_built_and_designed_kinds() {
+        assert_eq!(kind("cloudns").unwrap().state, "live");
+        assert_eq!(kind("rfc2136").unwrap().state, "built");
+        for k in ["powerdns", "route53", "infoblox"] {
+            assert_eq!(kind(k).unwrap().state, "design", "{k}");
+            let e = Designed(kind(k).unwrap()).list_zones().unwrap_err();
+            assert!(e.contains("is a design, not built yet"), "{e}");
+        }
+        assert!(kind("nsd").is_none());
+    }
+}

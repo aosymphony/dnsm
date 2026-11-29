@@ -1,0 +1,56 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-dnsm-check-record 1  "aoex-dnsm-check-record " 
+.SH NAME
+aoex\-dnsm\-check\-record \- What each authoritative server of the zone answers for one name and type, against what should be there — waited for up to \-\-wait\-for seconds
+.SH SYNOPSIS
+\fBaoex\-dnsm\-check\-record\fR <\fB\-\-zone\fR> <\fB\-\-name\fR> <\fB\-\-type\fR> [\fB\-\-value\fR] [\fB\-\-wait\-for\fR] [\fB\-\-nameservers\fR] [\fB\-\-provider\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+What each authoritative server of the zone answers for one name and type, against what should be there — waited for up to \-\-wait\-for seconds.
+.PP
+Each server is asked directly (no recursion, no cache between). What should be there: \-\-value when given, else the zone\*(Aqs desired\-state file when it names the set, else what the provider holds. The servers: \-\-nameservers, else the zone\*(Aqs NS records. Exit 0 every server answers it; 1 not after the wait; 3 refused.
+.SH OPTIONS
+.TP
+\fB\-\-zone\fR \fI<ZONE>\fR
+The zone (aomation.net)
+.TP
+\fB\-\-name\fR \fI<NAME>\fR
+The name (relative to the zone, @ the zone itself, or the full name)
+.TP
+\fB\-\-type\fR \fI<TYPE>\fR
+The type: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR
+.TP
+\fB\-\-value\fR \fI<VALUE>\fR [default: ]
+The one value expected; empty = the desired\-state file\*(Aqs set, else the provider\*(Aqs
+.TP
+\fB\-\-wait\-for\fR \fI<WAIT_FOR>\fR [default: 0]
+Wait up to this many seconds for every server to answer it; 0 = look once
+.TP
+\fB\-\-nameservers\fR \fI<NAMESERVERS>\fR [default: ]
+The servers to ask, comma\-separated host or host:port; empty = the zone\*(Aqs NS records
+.TP
+\fB\-\-provider\fR \fI<PROVIDER>\fR [default: ]
+The provider (when what is expected is what it holds); empty = the zone\*(Aqs
+.TP
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+text for a person, json for a program, yaml
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.IP \(bu 2
+yaml
+.RE
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.SH EXTRA
+Examples:
+  aoex dnsm check record \-\-zone aomation.net \-\-name wiki \-\-type CNAME
+  aoex dnsm check record \-\-zone aomation.net \-\-name wiki \-\-type CNAME \-\-value ao01.aomation.net \-\-wait\-for 300
+  aoex dnsm check record \-\-zone lab.example.net \-\-name www \-\-type A \-\-nameservers 127.0.0.1:5353

@@ -1,0 +1,37 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-dnsm-list-zones 1  "aoex-dnsm-list-zones " 
+.SH NAME
+aoex\-dnsm\-list\-zones \- The zones the providers hold and the zones the configuration names: name, provider, kind, production, a desired\-state file
+.SH SYNOPSIS
+\fBaoex\-dnsm\-list\-zones\fR [\fB\-\-provider\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+The zones the providers hold and the zones the configuration names: name, provider, kind, production, a desired\-state file.
+.PP
+Every configured provider is asked for the zones its login reaches (ClouDNS: the zones delegated to the sub\-user; an RFC 2136 server lists none — its zones are those dnsm.yaml gives it). A provider not answering is said on stderr and its configured zones still listed. Exit 0; 3 the configuration does not hold.
+.SH OPTIONS
+.TP
+\fB\-\-provider\fR \fI<PROVIDER>\fR [default: ]
+Only this provider (its name in dnsm.yaml); empty = every provider
+.TP
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+text for a person, json for a program, yaml
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.IP \(bu 2
+yaml
+.RE
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.SH EXTRA
+Examples:
+  aoex dnsm list zones
+  aoex dnsm list zones \-\-provider cloudns \-\-output json

@@ -1,0 +1,120 @@
+# DNSM message catalog — the family's numbered messages (ao-msgh
+# doctrine: the catalog IS the implementation). Message id:
+# DNSM<NNNN><severity>.
+#   1000-1099  the DNS commands (list, show, plan, apply, add, remove, set, check, import, export)
+#   8000-8099  the shared policy command (ao-clap policy-lib, every family)
+#   8120-8129  the dry run (ao-clap command-spec, every family)
+family: dnsm
+
+# EVERY MESSAGE IS PREFIXED BY ITS COMMAND AND SUB-COMMAND (msgh renders
+# `<command> <sub>: ` in front of the text).
+messages:
+  # ── the DNS commands ───────────────────────────────────────────────
+  1001:
+    severity: E
+    text: "the configuration does not hold — {reason}"
+  1002:
+    severity: E
+    text: "zone {zone}: {reason}"
+  1003:
+    severity: E
+    text: "provider {provider}: {reason}"
+  1004:
+    severity: I
+    text: "plan {zone}: {changes} change(s), {unchanged} unchanged, {left} left as they are — digest {digest}"
+  1005:
+    severity: E
+    text: "plan {zone}: {conflict}"
+  1006:
+    severity: E
+    text: "four eyes: the changes {digest} of the production zone {zone} need a second person's approval — {reason}"
+  1007:
+    severity: I
+    text: "four eyes: {via}"
+  1008:
+    severity: I
+    text: "applied: {line}"
+  1009:
+    severity: E
+    text: "failed: {line} — {reason}"
+  1010:
+    severity: I
+    text: "{command} {zone}: {applied} of {total} change(s) made at {provider} — digest {digest}"
+  1011:
+    severity: W
+    text: "{zone}: after the changes the plan still has {left} change(s) — {lines} (the provider may take a moment; `aoex dnsm plan zone --zone {zone}`)"
+  1012:
+    severity: I
+    text: "check {fqdn} {type}: every server ({count}) answers {expected}"
+  1013:
+    severity: W
+    text: "check {fqdn} {type}: {server} answers {values} ({status}) — expected {expected}"
+  1014:
+    severity: E
+    text: "check: {failed} of {count} answer(s) are not what is expected after {waited} s"
+  1015:
+    severity: E
+    text: "--file {file}: {reason}"
+  1016:
+    severity: I
+    text: "imported {zone}: {count} record(s) from {from} → {file}"
+  1017:
+    severity: E
+    text: "import zone: {file} exists — the zone's desired state is there already; edit it, or move it away to import again"
+  1018:
+    severity: I
+    text: "exported {zone}: {count} record(s) ({format}) → {file}"
+  1019:
+    severity: W
+    text: "{count} record(s) of types dnsm does not manage left out ({types})"
+  1020:
+    severity: E
+    text: "no record {name} {type} in {zone}"
+  1021:
+    severity: I
+    text: "nothing to change in {zone}: it holds what the file says ({unchanged} record(s))"
+  1022:
+    severity: E
+    text: "the audit {file} does not verify — line {line} is broken"
+  1023:
+    severity: I
+    text: "ask for it as the account the change is made as: aoex user request approval --for \"{for}\" --reason '{reason}' — another account holding approve grants it (aoex user grant approval <id>); then again with --approval <id>"
+  1024:
+    severity: W
+    text: "an estate without accounts: nobody to ask for four eyes — the changes are made and recorded"
+  1025:
+    severity: E
+    text: "check zone: {zone} has no desired-state file ({file}) — `aoex dnsm import zone --zone {zone}` writes one, `check record` checks one name"
+  1026:
+    severity: E
+    text: "{reason}"
+  1027:
+    severity: I
+    text: "the audit {file}: {count} line(s), the chain whole"
+
+  # ── the shared policy command (ao-clap policy-lib; block 8000-8099 in
+  # every family) ─────────────────────────────────────────────────
+  8001:
+    severity: E
+    text: "no policy stored for {family} (in {dir}) — `aoex {family} set policy --name <policy> --command <command> …` stores one"
+  8002:
+    severity: E
+    text: "missing needed parameter(s): {flags} — {hint}"
+  8003:
+    severity: W
+    text: "--{flag}: the value {policy_value} of policy {policy} is overridden by {value} (given on the call)"
+  8004:
+    severity: E
+    text: "`policy define` is gone — `set policy` defines a policy: {usage}"
+
+  # ── the dry run (ao-clap command-spec dry_run; block 8120-8129 in
+  # every family) ──────────────────────────────────────────────────
+  8120:
+    severity: I
+    text: "DRY RUN: nothing changed — {command}: {summary}"
+  8121:
+    severity: I
+    text: "DRY RUN: would run {what}"
+  8122:
+    severity: E
+    text: "DRY RUN: the run would be refused — {reason}"

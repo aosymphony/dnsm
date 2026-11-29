@@ -1,0 +1,34 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-dnsm-list-providers 1  "aoex-dnsm-list-providers " 
+.SH NAME
+aoex\-dnsm\-list\-providers \- The provider kinds dnsm knows (cloudns live, rfc2136 built; powerdns, route53, infoblox designs) and the providers dnsm.yaml configures
+.SH SYNOPSIS
+\fBaoex\-dnsm\-list\-providers\fR [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+The provider kinds dnsm knows (cloudns live, rfc2136 built; powerdns, route53, infoblox designs) and the providers dnsm.yaml configures.
+.PP
+No provider is spoken to and no secret read: the kinds with their state and keys, each configured provider with its kind and the references it names. Exit 0; 3 the configuration does not hold.
+.SH OPTIONS
+.TP
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+text for a person, json for a program, yaml
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.IP \(bu 2
+yaml
+.RE
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.SH EXTRA
+Examples:
+  aoex dnsm list providers
+  aoex dnsm list providers \-\-output json

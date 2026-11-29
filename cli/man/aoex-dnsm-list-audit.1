@@ -1,0 +1,40 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-dnsm-list-audit 1  "aoex-dnsm-list-audit " 
+.SH NAME
+aoex\-dnsm\-list\-audit \- Every change dnsm made at a provider, newest first: when, who, zone, change, digest, approval, outcome — and whether the audit\*(Aqs chain is whole
+.SH SYNOPSIS
+\fBaoex\-dnsm\-list\-audit\fR [\fB\-\-zone\fR] [\fB\-\-limit\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+Every change dnsm made at a provider, newest first: when, who, zone, change, digest, approval, outcome — and whether the audit\*(Aqs chain is whole.
+.PP
+The audit is `$AO_DATA/dnsm/audit.jsonl`, one hash\-chained line per change. Exit 0; 3 the chain is broken (the line is named).
+.SH OPTIONS
+.TP
+\fB\-\-zone\fR \fI<ZONE>\fR [default: ]
+Only the changes of this zone; empty = every zone
+.TP
+\fB\-\-limit\fR \fI<LIMIT>\fR [default: 50]
+At most this many lines, newest first; 0 = every one
+.TP
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+text for a person, json for a program, yaml
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.IP \(bu 2
+yaml
+.RE
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.SH EXTRA
+Examples:
+  aoex dnsm list audit
+  aoex dnsm list audit \-\-zone aomation.net \-\-limit 20 \-\-output json

@@ -1,0 +1,29 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-dnsm-list 1  "aoex-dnsm-list " 
+.SH NAME
+aoex\-dnsm\-list \- List: zones, records — what the providers hold; providers — the kinds dnsm speaks and the configured ones; audit — every change dnsm made
+.SH SYNOPSIS
+\fBaoex\-dnsm\-list\fR [\fB\-h\fR|\fB\-\-help\fR] <\fIsubcommands\fR>
+.SH DESCRIPTION
+List: zones, records — what the providers hold; providers — the kinds dnsm speaks and the configured ones; audit — every change dnsm made
+.SH OPTIONS
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.SH SUBCOMMANDS
+.TP
+aoex\-dnsm\-list\-zones(1)
+The zones the providers hold and the zones the configuration names: name, provider, kind, production, a desired\-state file
+.TP
+aoex\-dnsm\-list\-records(1)
+A zone\*(Aqs records at its provider: name, ttl, type, value — the types dnsm manages (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR)
+.TP
+aoex\-dnsm\-list\-providers(1)
+The provider kinds dnsm knows (cloudns live, rfc2136 built; powerdns, route53, infoblox designs) and the providers dnsm.yaml configures
+.TP
+aoex\-dnsm\-list\-audit(1)
+Every change dnsm made at a provider, newest first: when, who, zone, change, digest, approval, outcome — and whether the audit\*(Aqs chain is whole
+.TP
+aoex\-dnsm\-list\-help(1)
+Print this message or the help of the given subcommand(s)

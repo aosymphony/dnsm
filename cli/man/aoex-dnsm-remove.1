@@ -1,0 +1,20 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-dnsm-remove 1  "aoex-dnsm-remove " 
+.SH NAME
+aoex\-dnsm\-remove \- Remove: record — a record removed at the provider (a dry run unless \-\-dry\-run false)
+.SH SYNOPSIS
+\fBaoex\-dnsm\-remove\fR [\fB\-h\fR|\fB\-\-help\fR] <\fIsubcommands\fR>
+.SH DESCRIPTION
+Remove: record — a record removed at the provider (a dry run unless \-\-dry\-run false)
+.SH OPTIONS
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.SH SUBCOMMANDS
+.TP
+aoex\-dnsm\-remove\-record(1)
+A record removed — one value, or every value of the name and type — a dry run unless \-\-dry\-run false; four eyes for a production zone
+.TP
+aoex\-dnsm\-remove\-help(1)
+Print this message or the help of the given subcommand(s)

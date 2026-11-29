@@ -1,0 +1,60 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-dnsm-apply-zone 1  "aoex-dnsm-apply-zone " 
+.SH NAME
+aoex\-dnsm\-apply\-zone \- Make the provider hold what the zone\*(Aqs desired\-state file says: the plan\*(Aqs changes one by one, each an audit line — a dry run unless \-\-dry\-run false
+.SH SYNOPSIS
+\fBaoex\-dnsm\-apply\-zone\fR [\fB\-\-zone\fR] [\fB\-\-file\fR] [\fB\-\-provider\fR] [\fB\-\-dry\-run\fR] [\fB\-\-approval\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+Make the provider hold what the zone\*(Aqs desired\-state file says: the plan\*(Aqs changes one by one, each an audit line — a dry run unless \-\-dry\-run false.
+.PP
+The dry run (the default) prints the plan and its digest. With \-\-dry\-run false: a conflict refuses the plan (nothing made); a production zone (the default: `production: false` says otherwise) needs a second person\*(Aqs approval of exactly this digest — `aoex user authorize \-\-family dnsm \-\-verb apply\-zone \-\-param changes=<digest> \-\-four\-eyes` — asked with `aoex user request approval` and given with \-\-approval. A change that fails stops the apply there (the made ones stay, each in the audit). Afterwards the zone is planned again: what is still different is said. Exit 0; 1 a change failed; 3 refused.
+.SH OPTIONS
+.TP
+\fB\-\-zone\fR \fI<ZONE>\fR [default: ]
+The zone; empty = the zone the file names
+.TP
+\fB\-\-file\fR \fI<FILE>\fR [default: ]
+A desired\-state file instead of the zone\*(Aqs in the store; empty = the store\*(Aqs
+.TP
+\fB\-\-provider\fR \fI<PROVIDER>\fR [default: ]
+The provider; empty = the zone\*(Aqs
+.TP
+\fB\-\-dry\-run\fR [\fI<DRY_RUN>\fR] [default: true]
+true (the default) = plan and say what would change, change nothing; false = make the change
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
+.TP
+\fB\-\-approval\fR \fI<APPROVAL>\fR [default: ]
+The id of the approval another account granted for exactly this plan\*(Aqs digest (a production zone); empty = none
+.TP
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+text for a person, json for a program, yaml
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.IP \(bu 2
+yaml
+.RE
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.SH EXTRA
+Examples:
+  aoex dnsm apply zone \-\-zone aomation.net
+  aoex dnsm apply zone \-\-zone aomation.net \-\-dry\-run false \-\-approval 4f2a9c
+  aoex dnsm apply zone \-\-zone lab.example.net \-\-dry\-run false

@@ -1,0 +1,52 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-dnsm 1  "aoex-dnsm 1.0.0" 
+.SH NAME
+aoex\-dnsm \- DNS management: the estate\*(Aqs zones and records at their DNS providers (ClouDNS, any RFC 2136 server — BIND, Knot, PowerDNS, Windows DNS), kept as desired state. A zone\*(Aqs records are written down in a file; plan says how the provider differs, apply makes it so — a dry run unless asked, four eyes for a production zone, every change a line of the hash\-chained audit; check asks the zone\*(Aqs authoritative servers and waits until they all answer it
+.SH SYNOPSIS
+\fBaoex dnsm\fR [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIsubcommands\fR>
+.SH DESCRIPTION
+DNS management: the estate\*(Aqs zones and records at their DNS providers (ClouDNS, any RFC 2136 server — BIND, Knot, PowerDNS, Windows DNS), kept as desired state. A zone\*(Aqs records are written down in a file; plan says how the provider differs, apply makes it so — a dry run unless asked, four eyes for a production zone, every change a line of the hash\-chained audit; check asks the zone\*(Aqs authoritative servers and waits until they all answer it
+.SH OPTIONS
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.SH SUBCOMMANDS
+.TP
+aoex\-dnsm\-list(1)
+List: zones, records — what the providers hold; providers — the kinds dnsm speaks and the configured ones; audit — every change dnsm made
+.TP
+aoex\-dnsm\-show(1)
+Show: record — one name\*(Aqs records at the provider
+.TP
+aoex\-dnsm\-plan(1)
+Plan: zone — the desired\-state file against the provider: the changes and their digest
+.TP
+aoex\-dnsm\-apply(1)
+Apply: zone — make the provider hold what the desired\-state file says (a dry run unless \-\-dry\-run false)
+.TP
+aoex\-dnsm\-add(1)
+Add: record — one record added at the provider (a dry run unless \-\-dry\-run false)
+.TP
+aoex\-dnsm\-remove(1)
+Remove: record — a record removed at the provider (a dry run unless \-\-dry\-run false)
+.TP
+aoex\-dnsm\-set(1)
+Set: ttl — a record set\*(Aqs time to live changed at the provider (a dry run unless \-\-dry\-run false)
+.TP
+aoex\-dnsm\-check(1)
+Check: record, zone — what the zone\*(Aqs authoritative servers answer, waited for
+.TP
+aoex\-dnsm\-import(1)
+Import: zone — the zone\*(Aqs desired\-state file written from what the provider holds or from a zone file
+.TP
+aoex\-dnsm\-export(1)
+Export: zone — a zone\*(Aqs records as a desired\-state file (YAML) or a zone file (BIND)
+.TP
+aoex\-dnsm\-get(1)
+Show the stored parameter policies (`get policy`)
+.SH VERSION
+v1.0.0

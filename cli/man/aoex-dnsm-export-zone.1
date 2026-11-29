@@ -1,0 +1,55 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-dnsm-export-zone 1  "aoex-dnsm-export-zone " 
+.SH NAME
+aoex\-dnsm\-export\-zone \- A zone\*(Aqs records written out: as a desired\-state file (yaml) or a zone file (bind), from its provider or its desired\-state file
+.SH SYNOPSIS
+\fBaoex\-dnsm\-export\-zone\fR <\fB\-\-zone\fR> [\fB\-\-from\fR] [\fB\-\-format\fR] [\fB\-\-file\fR] [\fB\-\-provider\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+A zone\*(Aqs records written out: as a desired\-state file (yaml) or a zone file (bind), from its provider or its desired\-state file.
+.PP
+Read only. \-\-file empty = stdout. Exit 0; 3 refused.
+.SH OPTIONS
+.TP
+\fB\-\-zone\fR \fI<ZONE>\fR
+The zone (aomation.net)
+.TP
+\fB\-\-from\fR \fI<FROM>\fR [default: provider]
+What the records are read from: provider, desired (the zone\*(Aqs desired\-state file)
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+provider
+.IP \(bu 2
+desired
+.RE
+.TP
+\fB\-\-format\fR \fI<FORMAT>\fR [default: yaml]
+yaml (a desired\-state file) or bind (a zone file)
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+yaml
+.IP \(bu 2
+bind
+.RE
+.TP
+\fB\-\-file\fR \fI<FILE>\fR [default: ]
+The file written; empty = stdout
+.TP
+\fB\-\-provider\fR \fI<PROVIDER>\fR [default: ]
+The provider; empty = the zone\*(Aqs
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.SH EXTRA
+Examples:
+  aoex dnsm export zone \-\-zone aomation.net
+  aoex dnsm export zone \-\-zone aomation.net \-\-format bind \-\-file aomation.net.zone
+  aoex dnsm export zone \-\-zone aomation.net \-\-from desired \-\-format bind
