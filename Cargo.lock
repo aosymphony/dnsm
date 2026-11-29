@@ -87,6 +87,7 @@ dependencies = [
  "dnsm-core",
  "dnsm-rfc2136",
  "fndn-prim",
+ "msgh-lib",
  "serde",
  "serde_json",
  "serde_yaml",
