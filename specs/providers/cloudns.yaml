@@ -9,7 +9,8 @@ provider: cloudns
 title: ClouDNS
 vendor: Cloud DNS Ltd
 what: "the managed DNS service ClouDNS — the estate's public zone (aomation.net) is hosted there; dnsm lists its zones, reads and writes its records through ClouDNS's HTTP API and keeps them as the zone's desired state says"
-class: other
+class: dns-ipam
+subclass: dns
 version: 0.1.0
 state: live
 licence: MPL-2.0

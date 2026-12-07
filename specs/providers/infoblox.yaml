@@ -4,7 +4,8 @@ provider: infoblox
 title: Infoblox NIOS
 vendor: Infoblox Inc.
 what: "the Infoblox DDI appliance (NIOS) — the enterprise's authoritative zones in DNS views, reached through its WAPI"
-class: other
+class: dns-ipam
+subclass: dns
 version: 0.0.1
 state: planned
 licence: MPL-2.0

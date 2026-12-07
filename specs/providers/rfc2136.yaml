@@ -10,7 +10,8 @@ provider: rfc2136
 title: DNS dynamic update (RFC 2136)
 vendor: "the IETF (RFC 2136, RFC 8945) — BIND, Knot DNS, PowerDNS, Windows DNS"
 what: "a DNS server that takes dynamic updates and zone transfers signed with a TSIG key — dnsm reads a zone by a signed transfer and writes its records by signed updates to the zone's primary"
-class: other
+class: dns-ipam
+subclass: dns
 version: 0.1.0
 supports:
   - "BIND 9.20 (tested)"

@@ -4,7 +4,8 @@ provider: powerdns
 title: PowerDNS Authoritative Server
 vendor: PowerDNS.COM BV (Open-Xchange)
 what: "the PowerDNS authoritative name server — its HTTP API holds the zones as record sets; until the API provider is built, a PowerDNS server with dnsupdate=yes and a TSIG key is reached through dnsm's rfc2136 provider"
-class: other
+class: dns-ipam
+subclass: dns
 version: 0.0.1
 state: planned
 licence: MPL-2.0

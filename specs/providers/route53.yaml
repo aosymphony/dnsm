@@ -4,7 +4,8 @@ provider: route53
 title: Amazon Route 53
 vendor: Amazon Web Services
 what: "the DNS service of AWS — hosted zones of record sets, changed in batches that become INSYNC on all its name servers"
-class: other
+class: dns-ipam
+subclass: dns
 version: 0.0.1
 state: planned
 licence: MPL-2.0
