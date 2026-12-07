@@ -465,7 +465,7 @@ pub fn plan_zone(env: &Env, zone_name: &str, file: &str, provider: &str, output:
     Ok(ExitCode::SUCCESS)
 }
 
-/// FOUR EYES for the changes `digest` of a production zone: `aoex user
+/// FOUR EYES for the changes `digest` of a production zone: `aoex usrm
 /// authorize --family dnsm --verb <verb> --param changes=<digest>
 /// --permission change --four-eyes [--approval ID]` (as the Ceph desired
 /// state asks it). Refused: why, and how to ask.
@@ -475,7 +475,7 @@ fn four_eyes(env: &Env, z: &ZoneCtx, verb: &str, digest: &str, approval: &str) -
     }
     let mut args: Vec<String> = env.aoex.split_whitespace().map(String::from).collect();
     let prog = args.remove(0);
-    args.extend(["user", "authorize", "--family", "dnsm", "--verb", verb, "--param", &format!("changes={digest}"), "--permission", "change", "--four-eyes", "--output", "json"].map(String::from));
+    args.extend(["usrm", "authorize", "--family", "dnsm", "--verb", verb, "--param", &format!("changes={digest}"), "--permission", "change", "--four-eyes", "--output", "json"].map(String::from));
     if !approval.is_empty() {
         args.extend(["--approval".to_string(), approval.to_string()]);
     }
@@ -489,7 +489,7 @@ fn four_eyes(env: &Env, z: &ZoneCtx, verb: &str, digest: &str, approval: &str) -
     };
     let ans: Value = serde_json::from_str(&stdout).or_else(|_| serde_json::from_str(stdout.lines().last().unwrap_or(""))).unwrap_or(Value::Null);
     if rc != 0 || ans["allowed"] != true {
-        let why = ans["reason"].as_str().map(String::from).unwrap_or_else(|| if all.is_empty() { format!("no answer from aoex user authorize (exit {rc})") } else { all.clone() });
+        let why = ans["reason"].as_str().map(String::from).unwrap_or_else(|| if all.is_empty() { format!("no answer from aoex usrm authorize (exit {rc})") } else { all.clone() });
         say(1023, &[("for", &format!("aoex dnsm {verb} --changes {digest}")), ("reason", &format!("the DNS zone {}", z.zone))]);
         return Err(fail(3, 1006, &[("digest", digest), ("zone", &z.zone), ("reason", &why)]));
     }
@@ -561,7 +561,7 @@ pub fn apply_zone(env: &Env, zone_name: &str, file: &str, provider: &str, dry_ru
     }
     if dry_run {
         let eyes = if z.production {
-            format!("four eyes: aoex user authorize --family dnsm --verb apply-zone --param changes={} --four-eyes, then --changes-approval <id>", pl.digest)
+            format!("four eyes: aoex usrm authorize --family dnsm --verb apply-zone --param changes={} --four-eyes, then --changes-approval <id>", pl.digest)
         } else {
             "not a production zone: no second person".into()
         };

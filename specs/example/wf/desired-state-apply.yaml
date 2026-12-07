@@ -17,7 +17,7 @@ description: |-
 runner: shell
 variables:
   ZONE: 'aomation.net'        # --zone: the zone
-  CHANGES_APPROVAL: ''        # --changes-approval: the approval of the plan's digest (aoex user request approval --for "aoex dnsm apply-zone --changes <digest>")
+  CHANGES_APPROVAL: ''        # --changes-approval: the approval of the plan's digest (aoex usrm request approval --for "aoex dnsm apply-zone --changes <digest>")
   WAIT_FOR: '300'             # --wait-for: seconds the check waits for every server
 tasks:
 - name: plan
