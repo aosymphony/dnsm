@@ -127,7 +127,7 @@ commands:
           production zone (the default: `production: false` says
           otherwise) needs a second person's approval of exactly this
           digest — `aoex usrm authorize --family dnsm --verb apply-zone
-          --param changes=<digest> --four-eyes` — asked with `aoex user
+          --param changes=<digest> --four-eyes` — asked with `aoex usrm
           request approval --for "aoex dnsm apply-zone --changes
           <digest>"` and given with --changes-approval (`--approval` is
           the router's own flag, checked against the whole command line).
