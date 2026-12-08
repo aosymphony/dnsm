@@ -12,8 +12,8 @@ topic: scripts
 - `scripts/aoex.sh` delegates every verb to the fleet driver: [the entry point](../../../ao/docs/md/scripts.md#the-entry-point).
 
 ```sh
-scripts/aoex.sh dnsm test cli            # the shell scenario suite
-scripts/aoex.sh dnsm example zone-records
+aoex sdlc run test --family dnsm            # the shell scenario suite
+aoex sdlc run example --family dnsm --name zone-records
 ```
 
 ## The shell forms of the cards
