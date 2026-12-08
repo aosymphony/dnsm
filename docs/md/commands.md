@@ -38,7 +38,7 @@ topic: commands
 ## list zones
 
 ```sh
-aoex dnsm list zones [--provider P] [--output text|json|yaml]
+aoex dnsm list zones [--provider P] [--output …]
 ```
 
 - Every configured provider is asked for the zones its login reaches (ClouDNS: the zones delegated to the sub-user); an RFC 2136 server lists none — its zones are those dnsm.yaml gives it.
