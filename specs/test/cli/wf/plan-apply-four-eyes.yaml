@@ -50,7 +50,7 @@ tasks:
     assert d["production"] is True and d["conflicts"] == [] and d["changes"][0]["id"] == "1004", d' "${WORK}/plan.json" "${WORK}/digest";
     cp "${WORK}/fake/state.json" "${WORK}/before.json";
     aoex dnsm apply zone --zone example.net > "${WORK}/dry.txt" 2> "${WORK}/dry.err";
-    grep -q "DRY RUN: nothing changed — aoex dnsm apply zone: 5 change(s) at cloudns for example.net, digest $(cat "${WORK}/digest"); four eyes: aoex user authorize --family dnsm --verb apply-zone --param changes=$(cat "${WORK}/digest") --four-eyes, then --changes-approval <id>" "${WORK}/dry.err";
+    grep -q "DRY RUN: nothing changed — aoex dnsm apply zone: 5 change(s) at cloudns for example.net, digest $(cat "${WORK}/digest"); four eyes: aoex usrm authorize --family dnsm --verb apply-zone --param changes=$(cat "${WORK}/digest") --four-eyes, then --changes-approval <id>" "${WORK}/dry.err";
     cmp -s "${WORK}/before.json" "${WORK}/fake/state.json"; test ! -e "${AO_DATA}/dnsm/audit.jsonl"; test ! -e "${WORK}/four-eyes.log"
 - name: four-eyes-refused-then-granted
   depends_on: [plan-and-dry-run]
@@ -58,8 +58,8 @@ tasks:
     set -e; d="$(cat "${WORK}/digest")";
     rc=0; aoex dnsm apply zone --zone example.net --dry-run false > "${WORK}/no.txt" 2> "${WORK}/no.err" || rc=$?; cat "${WORK}/no.err"; test "$rc" -eq 3;
     grep -q "^DNSM1006E four eyes: the changes $d of the production zone example.net need a second person's approval" "${WORK}/no.err";
-    grep -q "^DNSM1023I ask for it as the account the change is made as: aoex user request approval --for \"aoex dnsm apply-zone --changes $d\"" "${WORK}/no.err";
-    grep -q "^user authorize --family dnsm --verb apply-zone --param changes=$d --permission change --four-eyes --output json$" "${WORK}/four-eyes.log";
+    grep -q "^DNSM1023I ask for it as the account the change is made as: aoex usrm request approval --for \"aoex dnsm apply-zone --changes $d\"" "${WORK}/no.err";
+    grep -q "^usrm authorize --family dnsm --verb apply-zone --param changes=$d --permission change --four-eyes --output json$" "${WORK}/four-eyes.log";
     cmp -s "${WORK}/before.json" "${WORK}/fake/state.json"; test ! -e "${AO_DATA}/dnsm/audit.jsonl";
     echo ap-7f3e > "${WORK}/granted";
     aoex dnsm apply zone --zone example.net --dry-run false --changes-approval ap-7f3e > "${WORK}/yes.txt" 2> "${WORK}/yes.err"; cat "${WORK}/yes.err";

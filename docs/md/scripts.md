@@ -37,5 +37,5 @@ scripts/aoex.sh dnsm example zone-records
 | `specs/test/cli/fixtures/fake-estate.sh` | starts the stand-ins of a scenario (ClouDNS API, name server) and writes dnsm.yaml; stops exactly them |
 | `specs/test/cli/fixtures/standins/cloudns-api.py` | a stand-in of the ClouDNS API on the loopback: the zones in a JSON state file, ClouDNS's answer shapes and refusal words |
 | `specs/test/cli/fixtures/standins/dns-standin.py` | an authoritative name server stand-in answering from the same state (stale while a marker file exists) |
-| `specs/test/cli/fixtures/standins/aoex-four-eyes` | a stand-in of `aoex user authorize --four-eyes` |
+| `specs/test/cli/fixtures/standins/aoex-four-eyes` | a stand-in of `aoex usrm authorize --four-eyes` |
 | `specs/example/fixtures/bind.sh` | BIND 9.20 in podman for one run: authoritative for one zone, TSIG-signed updates and transfers for the key ao-dnsm |

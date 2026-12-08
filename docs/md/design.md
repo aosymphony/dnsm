@@ -58,8 +58,8 @@ Every record is held in one form, whichever provider or file it came from, so th
 ## Applying, under four eyes
 
 - `apply zone`, `add record`, `remove record` and `set ttl` are dry runs unless `--dry-run false`: the dry run prints the changes and the digest, changes nothing, writes no audit.
-- A production zone needs a second person's approval of exactly the digest. dnsm asks the account plane as the Ceph desired state does: `aoex user authorize --family dnsm --verb <apply-zone | add-record | remove-record | set-ttl> --param changes=<digest> --permission change --four-eyes [--approval <id>]`.
-- The approval is asked with `aoex user request approval --for "aoex dnsm apply-zone --changes <digest>"`, granted by another account holding approve, and given to dnsm with `--changes-approval <id>` (`--approval` is the router's own flag, checked against the whole command line).
+- A production zone needs a second person's approval of exactly the digest. dnsm asks the account plane as the Ceph desired state does: `aoex usrm authorize --family dnsm --verb <apply-zone | add-record | remove-record | set-ttl> --param changes=<digest> --permission change --four-eyes [--approval <id>]`.
+- The approval is asked with `aoex usrm request approval --for "aoex dnsm apply-zone --changes <digest>"`, granted by another account holding approve, and given to dnsm with `--changes-approval <id>` (`--approval` is the router's own flag, checked against the whole command line).
 - Without it nothing is changed (DNSM1006E, exit 3) and DNSM1023I says how to ask; an estate without accounts is open (said, DNSM1024W).
 - A zone with `production: false` asks nobody.
 - The changes are made one by one; a change that fails stops the apply there (exit 1) — the made ones stay, each in the audit.

@@ -6,7 +6,7 @@
 - One canonical form for every record, whichever provider or file it came from: names relative to the zone (`@` the zone), hosts absolute without the final dot, MX `10 host`, SRV `10 5 443 host`, CAA `0 issue "letsencrypt.org"`.
 - The desired state of a zone is one file, `$AO_HOME/config/dnsm/zones/<zone>.yaml`: a record set it names is made exactly the file's; a set it does not name is left (or removed with `prune: true` — never cert's `_acme-challenge` records, never the zone's NS).
 - `plan zone` lists the changes in the order apply makes them (a CNAME that goes first, addresses before what points at them, removals of addresses last) and their digest (12 hex digits of SHA-256); a CNAME beside other records is a conflict apply refuses.
-- `apply zone`, `add record`, `remove record`, `set ttl` are dry runs unless `--dry-run false`; a production zone (the default — `production: false` says otherwise) needs a second person's approval of exactly the digest (`aoex user authorize --four-eyes`), given with `--changes-approval`.
+- `apply zone`, `add record`, `remove record`, `set ttl` are dry runs unless `--dry-run false`; a production zone (the default — `production: false` says otherwise) needs a second person's approval of exactly the digest (`aoex usrm authorize --four-eyes`), given with `--changes-approval`.
 - Every change is a line of `$AO_DATA/dnsm/audit.jsonl`, SHA-256-chained (the fleet's journal): who, when, the zone, the change, the digest, the approval, the outcome — never a secret; `list audit` shows it and proves the chain.
 - `check record | zone` asks every authoritative server of the zone directly (no recursion, no cache) and waits up to `--wait-for` seconds until all answer what should be there.
 - `import zone` writes a zone's desired-state file from what its provider holds or from a BIND zone file; `export zone` writes a zone as a desired-state file or a zone file.
@@ -34,7 +34,7 @@ aoex dnsm list records --zone aomation.net
 aoex dnsm import zone --zone aomation.net
 aoex dnsm plan zone --zone aomation.net
 aoex dnsm apply zone --zone aomation.net
-aoex user request approval --for "aoex dnsm apply-zone --changes <digest>" --reason 'the wiki moves'
+aoex usrm request approval --for "aoex dnsm apply-zone --changes <digest>" --reason 'the wiki moves'
 aoex dnsm apply zone --zone aomation.net --dry-run false --changes-approval <id>
 aoex dnsm check zone --zone aomation.net --wait-for 300
 aoex dnsm list audit --zone aomation.net

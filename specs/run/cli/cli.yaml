@@ -126,7 +126,7 @@ commands:
           --dry-run false: a conflict refuses the plan (nothing made); a
           production zone (the default: `production: false` says
           otherwise) needs a second person's approval of exactly this
-          digest — `aoex user authorize --family dnsm --verb apply-zone
+          digest — `aoex usrm authorize --family dnsm --verb apply-zone
           --param changes=<digest> --four-eyes` — asked with `aoex user
           request approval --for "aoex dnsm apply-zone --changes
           <digest>"` and given with --changes-approval (`--approval` is

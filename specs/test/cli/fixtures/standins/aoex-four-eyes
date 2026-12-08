@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A STAND-IN OF `aoex user authorize … --four-eyes` for the CLI scenarios
+# A STAND-IN OF `aoex usrm authorize … --four-eyes` for the CLI scenarios
 # (AO_DNSM_FOUR_EYES_AOEX names it): every call is one line in $FOUR_EYES_LOG; the
 # answer is the account plane's JSON —
 #   FOUR_EYES_OPEN=1                       {"allowed": true, "via": "open-estate"}
@@ -8,7 +8,7 @@
 #   otherwise                              {"allowed": false, "reason": …}, exit 3
 set -uo pipefail
 [ -n "${FOUR_EYES_LOG:-}" ] && printf '%s\n' "$*" >> "$FOUR_EYES_LOG"
-[ "${1:-}" = user ] && [ "${2:-}" = authorize ] || { echo "aoex-four-eyes: only 'user authorize'" >&2; exit 2; }
+[ "${1:-}" = usrm ] && [ "${2:-}" = authorize ] || { echo "aoex-four-eyes: only 'usrm authorize'" >&2; exit 2; }
 approval=""; changes=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -21,5 +21,5 @@ if [ "${FOUR_EYES_OPEN:-}" = 1 ]; then echo '{"allowed": true, "via": "open-esta
 if [ -n "$approval" ] && [ -s "${FOUR_EYES_GRANTED:-/nonexistent}" ] && [ "$approval" = "$(cat "$FOUR_EYES_GRANTED")" ] && [ "$changes" = "$(cat "${FOUR_EYES_DIGEST:-/nonexistent}" 2>/dev/null)" ]; then
   echo "{\"allowed\": true, \"via\": \"four eyes: approval $approval of another account\"}"; exit 0
 fi
-echo '{"allowed": false, "reason": "four eyes: a second account must approve exactly this call (aoex user request approval)"}'
+echo '{"allowed": false, "reason": "four eyes: a second account must approve exactly this call (aoex usrm request approval)"}'
 exit 3
