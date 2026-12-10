@@ -53,6 +53,6 @@ settings:
     help: >-
       The program a change of a production zone asks for four eyes through
       (`<program> usrm authorize --family dnsm --verb <verb> --param
-      changes=<digest> --four-eyes`): the fleet's dispatcher. A test names a
+      changes=<digest> --grade change --plan-digest <digest> --four-eyes`): the fleet's dispatcher. A test names a
       stand-in here; an estate leaves it.
     applies: [next-command]

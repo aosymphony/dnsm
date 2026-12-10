@@ -467,15 +467,23 @@ pub fn plan_zone(env: &Env, zone_name: &str, file: &str, provider: &str, output:
 
 /// FOUR EYES for the changes `digest` of a production zone: `aoex usrm
 /// authorize --family dnsm --verb <verb> --param changes=<digest>
-/// --permission change --four-eyes [--approval ID]` (as the Ceph desired
-/// state asks it). Refused: why, and how to ask.
+/// --permission change --grade change --plan-digest <digest> --four-eyes
+/// [--approval ID]` (as the Ceph desired state asks it) — the account
+/// plane's guard decides, the grade and the plan's digest named; the
+/// approval binds the digest through the parameter. Refused: why, and how
+/// to ask.
+/// THE GRADE of a zone's changes, as the account plane is told it: a
+/// change (records added, changed or removed — the zone stays, a plan can
+/// be applied back).
+const GRADE: &str = "change";
+
 fn four_eyes(env: &Env, z: &ZoneCtx, verb: &str, digest: &str, approval: &str) -> Result<String, Fail> {
     if !z.production {
         return Ok("not a production zone (production: false) — no second person asked".into());
     }
     let mut args: Vec<String> = env.aoex.split_whitespace().map(String::from).collect();
     let prog = args.remove(0);
-    args.extend(["usrm", "authorize", "--family", "dnsm", "--verb", verb, "--param", &format!("changes={digest}"), "--permission", "change", "--four-eyes", "--output", "json"].map(String::from));
+    args.extend(["usrm", "authorize", "--family", "dnsm", "--verb", verb, "--param", &format!("changes={digest}"), "--permission", "change", "--grade", GRADE, "--plan-digest", digest, "--four-eyes", "--output", "json"].map(String::from));
     if !approval.is_empty() {
         args.extend(["--approval".to_string(), approval.to_string()]);
     }
