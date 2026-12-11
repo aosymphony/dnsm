@@ -629,14 +629,14 @@ pub fn one_change(env: &Env, what: OneChange, zone_name: &str, name: &str, rtype
             let mut after: Vec<Record> = have.iter().filter(|x| x.key() != r.key()).cloned().collect();
             after.push(r.clone());
             after.sort();
-            check_sets(&z.zone, &after).map_err(|e| bad(format!("add record: {e}")))?;
+            check_sets(&z.zone, &after).map_err(|e| bad(format!("create record: {e}")))?;
             let c = if set.iter().any(|x| x.value == r.value) { Vec::new() } else { vec![Change { op: Op::Add, record: r, ttl: None }] };
-            ("add-record", "add record", c)
+            ("create-record", "create record", c)
         }
         OneChange::Remove { value } => {
             let v = if value.is_empty() { None } else { Some(dnsm_core::model::canon_value(&z.zone, t, value).map_err(bad)?) };
             let c: Vec<Change> = set.iter().filter(|x| v.as_ref().is_none_or(|v| &x.value == v)).map(|x| Change { op: Op::Remove, record: (*x).clone(), ttl: None }).collect();
-            ("remove-record", "remove record", c)
+            ("delete-record", "delete record", c)
         }
         OneChange::SetTtl { ttl } => {
             dnsm_core::model::check_ttl(*ttl).map_err(bad)?;

@@ -126,7 +126,7 @@ fn every_managed_type_reads_into_its_canonical_record() {
     assert!(p.list_records("aomation.net").unwrap().is_empty());
 }
 
-// tests: add record
+// tests: create record
 #[test]
 fn a_record_is_added_with_its_types_own_fields() {
     let d = tempfile::tempdir().unwrap();
@@ -168,7 +168,7 @@ fn a_ttl_is_changed_by_sending_the_record_again_and_only_cloudns_values_are_take
     assert_eq!(seen.lock().unwrap().len(), 3);
 }
 
-// tests: remove record
+// tests: delete record
 #[test]
 fn a_record_is_removed_by_its_id_or_found_by_its_value() {
     let d = tempfile::tempdir().unwrap();

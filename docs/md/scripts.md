@@ -25,7 +25,7 @@ aoex sdlc run example --family dnsm --name zone-records
 | `list.zones.sh` · `list.records.sh` · `list.providers.sh` · `list.audit.sh` | the reads of the providers and the audit |
 | `show.record.sh` | one name's records |
 | `plan.zone.sh` · `apply.zone.sh` | the desired state planned and made |
-| `add.record.sh` · `remove.record.sh` · `set.ttl.sh` | one change |
+| `create.record.sh` · `delete.record.sh` · `set.ttl.sh` | one change |
 | `check.record.sh` · `check.zone.sh` | the name servers asked |
 | `import.zone.sh` · `export.zone.sh` | a zone in and out |
 | `set.policy.sh` · `get.policy.sh` | the parameter policies |

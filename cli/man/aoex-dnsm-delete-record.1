@@ -1,10 +1,10 @@
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
-.TH aoex-dnsm-remove-record 1  "aoex-dnsm-remove-record " 
+.TH aoex-dnsm-delete-record 1  "aoex-dnsm-delete-record " 
 .SH NAME
-aoex\-dnsm\-remove\-record \- A record removed — one value, or every value of the name and type — a dry run unless \-\-dry\-run false; four eyes for a production zone
+aoex\-dnsm\-delete\-record \- A record removed — one value, or every value of the name and type — a dry run unless \-\-dry\-run false; four eyes for a production zone
 .SH SYNOPSIS
-\fBaoex\-dnsm\-remove\-record\fR <\fB\-\-zone\fR> <\fB\-\-name\fR> <\fB\-\-type\fR> [\fB\-\-value\fR] [\fB\-\-provider\fR] [\fB\-\-dry\-run\fR] [\fB\-\-changes\-approval\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+\fBaoex\-dnsm\-delete\-record\fR <\fB\-\-zone\fR> <\fB\-\-name\fR> <\fB\-\-type\fR> [\fB\-\-value\fR] [\fB\-\-provider\fR] [\fB\-\-dry\-run\fR] [\fB\-\-changes\-approval\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 A record removed — one value, or every value of the name and type — a dry run unless \-\-dry\-run false; four eyes for a production zone.
 .PP
@@ -61,5 +61,5 @@ yaml
 Print help (see a summary with \*(Aq\-h\*(Aq)
 .SH EXTRA
 Examples:
-  aoex dnsm remove record \-\-zone aomation.net \-\-name old \-\-type A
-  aoex dnsm remove record \-\-zone aomation.net \-\-name @ \-\-type TXT \-\-value \*(Aqv=spf1 \-all\*(Aq \-\-dry\-run false
+  aoex dnsm delete record \-\-zone aomation.net \-\-name old \-\-type A
+  aoex dnsm delete record \-\-zone aomation.net \-\-name @ \-\-type TXT \-\-value \*(Aqv=spf1 \-all\*(Aq \-\-dry\-run false

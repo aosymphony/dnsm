@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 readme.workspace = true
-description = "aoex dnsm — DNS management: list zones | records | providers | audit, show record, plan zone, apply zone, add | remove record, set ttl, check record | zone, import | export zone"
+description = "aoex dnsm — DNS management: list zones | records | providers | audit, show record, plan zone, apply zone, create | delete record, set ttl, check record | zone, import | export zone"
 publish = false
 
 [[bin]]

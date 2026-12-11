@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# remove record.sh — standalone shell form of ../../../specs/run/wf/atomic/remove.record.yaml.
+# delete record.sh — standalone shell form of ../../../specs/run/wf/atomic/delete.record.yaml.
 # A record removed — one value, or every value of the name and type —
 # a dry run unless --dry-run false; four eyes for a production zone
 # 1 step(s).
@@ -44,6 +44,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: record"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex dnsm remove record --zone "${ZONE}" --name "${NAME}" --type "${TYPE}" --value "${VALUE}" --provider "${PROVIDER}" --dry-run "${DRY_RUN}" --changes-approval "${CHANGES_APPROVAL}" --output "${OUTPUT}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex dnsm delete record --zone "${ZONE}" --name "${NAME}" --type "${TYPE}" --value "${VALUE}" --provider "${PROVIDER}" --dry-run "${DRY_RUN}" --changes-approval "${CHANGES_APPROVAL}" --output "${OUTPUT}"
 
-log "remove record complete."
+log "delete record complete."

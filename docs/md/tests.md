@@ -16,14 +16,14 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios | `specs/test/cli/scenarios.tab` | 5 cases in 5 scenario files |
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 1 |
 | CLI scenarios, tier single-fake | `specs/test/cli/scenarios.tab` | 4 |
-| unit tests | `#[test]` in the crates' `src/` | 41 |
+| unit tests | `#[test]` in the crates' `src/` | 42 |
 | integration tests | `#[test]` in the crates' `tests/` | 0 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-dnsm` | 3 | 0 | 0 |
+| `aoex-dnsm` | 4 | 0 | 0 |
 | `dnsm-cloudns` | 9 | 0 | 0 |
 | `dnsm-core` | 27 | 0 | 0 |
 | `dnsm-rfc2136` | 2 | 0 | 0 |
@@ -38,15 +38,6 @@ A scenario with cases names them; `exit` in the check column means only the exit
 
 | command | kind | test | check | what it proves |
 |---|---|---|---|---|
-| `add record` | cli | `record-changes-check` | asserted | dnsm add record / set ttl / remove record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval refus… |
-| `add record` | unit | `dnsm-cloudns` `a_record_is_added_with_its_types_own_fields` | test | a record is added with its types own fields |
-| `add record` | unit | `dnsm-core` `a_challenge_record_is_added_and_exactly_it_removed` | test | a challenge record is added and exactly it removed |
-| `add record` | unit | `dnsm-core` `every_type_has_one_canonical_value` | test | every type has one canonical value |
-| `add record` | unit | `dnsm-core` `a_cname_beside_records_the_provider_keeps_is_a_conflict` | test | a cname beside records the provider keeps is a conflict |
-| `add record` | unit | `dnsm-core` `every_managed_type_writes_and_reads_its_canonical_value` | test | every managed type writes and reads its canonical value |
-| `add record` | unit | `dnsm-rfc2136` `a_secret_that_is_not_base64_is_refused_unrepeated_and_a_dead_server_is_said` | test | a secret that is not base64 is refused unrepeated and a dead server is said |
-| `add record` | integration | `record-changes-check` | asserted | dnsm add record / set ttl / remove record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval refus… |
-| `add record` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as signed updates, check zone at BIND all answered, plan clean, set ttl, rem… |
 | `apply zone` | cli | `plan-apply-four-eyes` | asserted | dnsm plan zone + apply zone against a ClouDNS stand-in — the plan's order and digest, the dry run by default changes nothing, four eyes refused without the approval of exactly the digest (DNSM1006E, DNSM1023I) and appli… |
 | `apply zone` | unit | `dnsm-cloudns` `each_refusal_says_what_it_means_and_never_carries_the_login` | test | each refusal says what it means and never carries the login |
 | `apply zone` | unit | `dnsm-cloudns` `the_rate_limit_is_waited_out_then_said` | test | the rate limit is waited out then said |
@@ -54,19 +45,37 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `apply zone` | unit | `dnsm-core` `a_cname_beside_records_the_provider_keeps_is_a_conflict` | test | a cname beside records the provider keeps is a conflict |
 | `apply zone` | integration | `plan-apply-four-eyes` | asserted | dnsm plan zone + apply zone against a ClouDNS stand-in — the plan's order and digest, the dry run by default changes nothing, four eyes refused without the approval of exactly the digest (DNSM1006E, DNSM1023I) and appli… |
 | `apply zone` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as signed updates, check zone at BIND all answered, plan clean, set ttl, rem… |
-| `check record` | cli | `record-changes-check` | asserted | dnsm add record / set ttl / remove record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval refus… |
+| `check record` | cli | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
 | `check record` | unit | `dnsm-cloudns` `the_zone_is_published_when_cloudns_says_so` | test | the zone is published when cloudns says so |
 | `check record` | unit | `dnsm-core` `every_server_is_asked_and_compared` | test | every server is asked and compared |
 | `check record` | unit | `dnsm-core` `the_wait_has_a_ceiling` | test | the wait has a ceiling |
 | `check record` | unit | `dnsm-core` `the_zones_own_name_servers_are_found_by_its_ns_records` | test | the zones own name servers are found by its ns records |
-| `check record` | integration | `record-changes-check` | asserted | dnsm add record / set ttl / remove record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval refus… |
+| `check record` | integration | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
 | `check record` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as signed updates, check zone at BIND all answered, plan clean, set ttl, rem… |
-| `check zone` | cli | `record-changes-check` | asserted | dnsm add record / set ttl / remove record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval refus… |
+| `check zone` | cli | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
 | `check zone` | unit | `dnsm-core` `every_server_is_asked_and_compared` | test | every server is asked and compared |
 | `check zone` | unit | `dnsm-core` `the_wait_has_a_ceiling` | test | the wait has a ceiling |
 | `check zone` | unit | `dnsm-core` `the_zones_own_name_servers_are_found_by_its_ns_records` | test | the zones own name servers are found by its ns records |
-| `check zone` | integration | `record-changes-check` | asserted | dnsm add record / set ttl / remove record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval refus… |
+| `check zone` | integration | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
 | `check zone` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as signed updates, check zone at BIND all answered, plan clean, set ttl, rem… |
+| `create record` | cli | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
+| `create record` | unit | `aoex-dnsm` `a_renamed_commands_old_name_runs_as_the_new_one` | test | a renamed commands old name runs as the new one |
+| `create record` | unit | `dnsm-cloudns` `a_record_is_added_with_its_types_own_fields` | test | a record is added with its types own fields |
+| `create record` | unit | `dnsm-core` `a_challenge_record_is_added_and_exactly_it_removed` | test | a challenge record is added and exactly it removed |
+| `create record` | unit | `dnsm-core` `every_type_has_one_canonical_value` | test | every type has one canonical value |
+| `create record` | unit | `dnsm-core` `a_cname_beside_records_the_provider_keeps_is_a_conflict` | test | a cname beside records the provider keeps is a conflict |
+| `create record` | unit | `dnsm-core` `every_managed_type_writes_and_reads_its_canonical_value` | test | every managed type writes and reads its canonical value |
+| `create record` | unit | 1 more in `dnsm-rfc2136` | test | |
+| `create record` | integration | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
+| `create record` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as signed updates, check zone at BIND all answered, plan clean, set ttl, rem… |
+| `delete record` | cli | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
+| `delete record` | unit | `aoex-dnsm` `a_renamed_commands_old_name_runs_as_the_new_one` | test | a renamed commands old name runs as the new one |
+| `delete record` | unit | `dnsm-cloudns` `a_record_is_removed_by_its_id_or_found_by_its_value` | test | a record is removed by its id or found by its value |
+| `delete record` | unit | `dnsm-core` `a_challenge_record_is_added_and_exactly_it_removed` | test | a challenge record is added and exactly it removed |
+| `delete record` | unit | `dnsm-core` `every_managed_type_writes_and_reads_its_canonical_value` | test | every managed type writes and reads its canonical value |
+| `delete record` | unit | `dnsm-rfc2136` `a_secret_that_is_not_base64_is_refused_unrepeated_and_a_dead_server_is_said` | test | a secret that is not base64 is refused unrepeated and a dead server is said |
+| `delete record` | integration | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
+| `delete record` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as signed updates, check zone at BIND all answered, plan clean, set ttl, rem… |
 | `export zone` | cli | `import-export` | asserted | dnsm import zone (from the provider: the plan after says nothing to change |
 | `export zone` | unit | `dnsm-core` `records_as_they_are_make_a_file_that_reads_back_the_same` | test | records as they are make a file that reads back the same |
 | `export zone` | unit | `dnsm-core` `what_is_written_reads_back_the_same` | test | what is written reads back the same |
@@ -80,11 +89,11 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `import zone` | integration | `import-export` | asserted | dnsm import zone (from the provider: the plan after says nothing to change |
 | `import zone` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as signed updates, check zone at BIND all answered, plan clean, set ttl, rem… |
 | `list audit` | cli | `plan-apply-four-eyes` | asserted | dnsm plan zone + apply zone against a ClouDNS stand-in — the plan's order and digest, the dry run by default changes nothing, four eyes refused without the approval of exactly the digest (DNSM1006E, DNSM1023I) and appli… |
-| `list audit` | cli | `record-changes-check` | asserted | dnsm add record / set ttl / remove record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval refus… |
+| `list audit` | cli | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
 | `list audit` | unit | `aoex-dnsm` `the_catalog_has_every_message_the_commands_emit` | test | the catalog has every message the commands emit |
 | `list audit` | unit | `dnsm-core` `lines_are_chained_and_an_edit_is_found` | test | lines are chained and an edit is found |
 | `list audit` | integration | `plan-apply-four-eyes` | asserted | dnsm plan zone + apply zone against a ClouDNS stand-in — the plan's order and digest, the dry run by default changes nothing, four eyes refused without the approval of exactly the digest (DNSM1006E, DNSM1023I) and appli… |
-| `list audit` | integration | `record-changes-check` | asserted | dnsm add record / set ttl / remove record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval refus… |
+| `list audit` | integration | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
 | `list audit` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as signed updates, check zone at BIND all answered, plan clean, set ttl, rem… |
 | `list providers` | cli | `read-zones-records` | asserted | dnsm list providers / zones / records, show record against a ClouDNS stand-in — the kinds (cloudns live, rfc2136 built, powerdns/route53/infoblox designs), the providers with their references, the zones (production yes/… |
 | `list providers` | unit | `dnsm-cloudns` `the_login_is_references_one_kind_and_an_https_api` | test | the login is references one kind and an https api |
@@ -93,14 +102,14 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `list providers` | integration | `read-zones-records` | asserted | dnsm list providers / zones / records, show record against a ClouDNS stand-in — the kinds (cloudns live, rfc2136 built, powerdns/route53/infoblox designs), the providers with their references, the zones (production yes/… |
 | `list records` | cli | `plan-apply-four-eyes` | asserted | dnsm plan zone + apply zone against a ClouDNS stand-in — the plan's order and digest, the dry run by default changes nothing, four eyes refused without the approval of exactly the digest (DNSM1006E, DNSM1023I) and appli… |
 | `list records` | cli | `read-zones-records` | asserted | dnsm list providers / zones / records, show record against a ClouDNS stand-in — the kinds (cloudns live, rfc2136 built, powerdns/route53/infoblox designs), the providers with their references, the zones (production yes/… |
-| `list records` | cli | `record-changes-check` | asserted | dnsm add record / set ttl / remove record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval refus… |
+| `list records` | cli | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
 | `list records` | unit | `dnsm-cloudns` `every_managed_type_reads_into_its_canonical_record` | test | every managed type reads into its canonical record |
 | `list records` | unit | `dnsm-core` `a_zone_resolves_its_provider_and_is_production_unless_it_says_not` | test | a zone resolves its provider and is production unless it says not |
 | `list records` | unit | `dnsm-core` `every_type_has_one_canonical_value` | test | every type has one canonical value |
 | `list records` | unit | `dnsm-core` `a_signed_transfer_is_read_and_every_message_verified` | test | a signed transfer is read and every message verified |
 | `list records` | integration | `plan-apply-four-eyes` | asserted | dnsm plan zone + apply zone against a ClouDNS stand-in — the plan's order and digest, the dry run by default changes nothing, four eyes refused without the approval of exactly the digest (DNSM1006E, DNSM1023I) and appli… |
 | `list records` | integration | `read-zones-records` | asserted | dnsm list providers / zones / records, show record against a ClouDNS stand-in — the kinds (cloudns live, rfc2136 built, powerdns/route53/infoblox designs), the providers with their references, the zones (production yes/… |
-| `list records` | integration | `record-changes-check` | asserted | dnsm add record / set ttl / remove record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval refus… |
+| `list records` | integration | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
 | `list records` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as signed updates, check zone at BIND all answered, plan clean, set ttl, rem… |
 | `list zones` | cli | `read-zones-records` | asserted | dnsm list providers / zones / records, show record against a ClouDNS stand-in — the kinds (cloudns live, rfc2136 built, powerdns/route53/infoblox designs), the providers with their references, the zones (production yes/… |
 | `list zones` | unit | `aoex-dnsm` `a_table_lines_up` | test | a table lines up |
@@ -116,19 +125,12 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `plan zone` | integration | `import-export` | asserted | dnsm import zone (from the provider: the plan after says nothing to change |
 | `plan zone` | integration | `plan-apply-four-eyes` | asserted | dnsm plan zone + apply zone against a ClouDNS stand-in — the plan's order and digest, the dry run by default changes nothing, four eyes refused without the approval of exactly the digest (DNSM1006E, DNSM1023I) and appli… |
 | `plan zone` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as signed updates, check zone at BIND all answered, plan clean, set ttl, rem… |
-| `remove record` | cli | `record-changes-check` | asserted | dnsm add record / set ttl / remove record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval refus… |
-| `remove record` | unit | `dnsm-cloudns` `a_record_is_removed_by_its_id_or_found_by_its_value` | test | a record is removed by its id or found by its value |
-| `remove record` | unit | `dnsm-core` `a_challenge_record_is_added_and_exactly_it_removed` | test | a challenge record is added and exactly it removed |
-| `remove record` | unit | `dnsm-core` `every_managed_type_writes_and_reads_its_canonical_value` | test | every managed type writes and reads its canonical value |
-| `remove record` | unit | `dnsm-rfc2136` `a_secret_that_is_not_base64_is_refused_unrepeated_and_a_dead_server_is_said` | test | a secret that is not base64 is refused unrepeated and a dead server is said |
-| `remove record` | integration | `record-changes-check` | asserted | dnsm add record / set ttl / remove record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval refus… |
-| `remove record` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as signed updates, check zone at BIND all answered, plan clean, set ttl, rem… |
 | `set policy` | — | — | — | excluded by the test plan |
-| `set ttl` | cli | `record-changes-check` | asserted | dnsm add record / set ttl / remove record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval refus… |
+| `set ttl` | cli | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
 | `set ttl` | unit | `dnsm-cloudns` `a_ttl_is_changed_by_sending_the_record_again_and_only_cloudns_values_are_taken` | test | a ttl is changed by sending the record again and only cloudns values are taken |
 | `set ttl` | unit | `dnsm-core` `every_managed_type_writes_and_reads_its_canonical_value` | test | every managed type writes and reads its canonical value |
 | `set ttl` | unit | `dnsm-rfc2136` `a_secret_that_is_not_base64_is_refused_unrepeated_and_a_dead_server_is_said` | test | a secret that is not base64 is refused unrepeated and a dead server is said |
-| `set ttl` | integration | `record-changes-check` | asserted | dnsm add record / set ttl / remove record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval refus… |
+| `set ttl` | integration | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
 | `set ttl` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as signed updates, check zone at BIND all answered, plan clean, set ttl, rem… |
 | `show record` | cli | `read-zones-records` | asserted | dnsm list providers / zones / records, show record against a ClouDNS stand-in — the kinds (cloudns live, rfc2136 built, powerdns/route53/infoblox designs), the providers with their references, the zones (production yes/… |
 | `show record` | unit | `dnsm-core` `a_zone_resolves_its_provider_and_is_production_unless_it_says_not` | test | a zone resolves its provider and is production unless it says not |

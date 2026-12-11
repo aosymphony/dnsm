@@ -61,7 +61,7 @@ tasks:
     set -e; port="$(cat "${WORK}/bind/dns-port")";
     aoex dnsm set ttl --zone dnsm.test --name www --type A --ttl 600 --dry-run false 2> "${WORK}/ttl.err"; test "$(grep -c '^DNSM1008I applied: set-ttl www A ' "${WORK}/ttl.err")" -eq 2;
     out=$(aoex dnsm list records --zone dnsm.test --name www --type A); test "$(grep -c '^www  *600  *A ' <<<"$out")" -eq 2;
-    aoex dnsm remove record --zone dnsm.test --name wiki --type CNAME --dry-run false 2> /dev/null;
+    aoex dnsm delete record --zone dnsm.test --name wiki --type CNAME --dry-run false 2> /dev/null;
     aoex dnsm check record --zone dnsm.test --name wiki --type CNAME --value '' --nameservers "127.0.0.1:$port" > /dev/null 2> "${WORK}/gone.err" || true;
     rc=0; aoex dnsm check record --zone dnsm.test --name wiki --type CNAME --value www.dnsm.test --nameservers "127.0.0.1:$port" > /dev/null 2>&1 || rc=$?; test "$rc" -eq 1;
     aoex dnsm list audit --zone dnsm.test --output json > "${WORK}/audit.json" 2> /dev/null;
@@ -72,7 +72,7 @@ tasks:
     set -e; S="${AO_HOME}/config/secrets/dnsm"; C="${AO_HOME}/config/dnsm/dnsm.yaml";
     cp -p "$S/tsig-ao-dnsm" "$S/tsig.kept"; head -c 32 /dev/urandom | base64 > "$S/tsig-ao-dnsm";
     rc=0; aoex dnsm list records --zone dnsm.test > /dev/null 2> "${WORK}/badsig.err" || rc=$?; cat "${WORK}/badsig.err"; test "$rc" -eq 3; grep -q 'NOTAUTH .*BADSIG\|BADSIG' "${WORK}/badsig.err";
-    rc=0; aoex dnsm add record --zone dnsm.test --name x --type A --value 192.0.2.9 --dry-run false > /dev/null 2> "${WORK}/badsig2.err" || rc=$?; test "$rc" -eq 3;
+    rc=0; aoex dnsm create record --zone dnsm.test --name x --type A --value 192.0.2.9 --dry-run false > /dev/null 2> "${WORK}/badsig2.err" || rc=$?; test "$rc" -eq 3;
     cp -p "$S/tsig.kept" "$S/tsig-ao-dnsm"; sed -i 's/key_name: ao-dnsm/key_name: no-such-key/' "$C";
     rc=0; aoex dnsm list records --zone dnsm.test > /dev/null 2> "${WORK}/badkey.err" || rc=$?; cat "${WORK}/badkey.err"; test "$rc" -eq 3; grep -q 'BADKEY' "${WORK}/badkey.err";
     sed -i 's/key_name: no-such-key/key_name: ao-dnsm/' "$C";

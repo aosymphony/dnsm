@@ -257,7 +257,7 @@ mod tests {
     }
 
     // tests: apply zone
-    // tests: add record
+    // tests: create record
     #[test]
     fn a_cname_beside_records_the_provider_keeps_is_a_conflict() {
         let d = desired("records:\n  - { name: x, type: CNAME, value: ao01.example.net }\n");

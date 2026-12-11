@@ -102,25 +102,27 @@ aoex dnsm apply zone [--zone Z] [--file F] [--provider P] [--dry-run true|false]
 - `--dry-run false`: a conflict refuses the plan; a production zone needs the approval of exactly the digest (`--changes-approval`); the changes are made one by one (DNSM1008I each; DNSM1009E stops at a failure, exit 1); DNSM1010I counts them; the zone planned again (DNSM1011W what still differs).
 - Nothing to change: DNSM1021I.
 
-## add record
+## create record
 
 ```sh
-aoex dnsm add record --zone Z --name N --type T --value V [--ttl 3600] [--provider P] [--dry-run true|false] [--changes-approval ID] [--output …]
+aoex dnsm create record --zone Z --name N --type T --value V [--ttl 3600] [--provider P] [--dry-run true|false] [--changes-approval ID] [--output …]
 ```
 
 - The value in its type's form (A `192.0.2.1`, MX `10 mail.example.net`, SRV `10 5 443 host`, CAA `0 issue "letsencrypt.org"`).
 - A CNAME beside other records is refused before anything is sent; a record there already is no change (DNSM1021I).
 - When the zone's file manages the set, the next apply makes it the file's again — said.
-- Four eyes: `--verb add-record --param changes=<digest>`.
+- Four eyes: `--verb create-record --param changes=<digest>`.
+- `add record` is an alias of `create record` for one release: the call runs as `create record` after one line that names it.
 
-## remove record
+## delete record
 
 ```sh
-aoex dnsm remove record --zone Z --name N --type T [--value V] [--provider P] [--dry-run true|false] [--changes-approval ID] [--output …]
+aoex dnsm delete record --zone Z --name N --type T [--value V] [--provider P] [--dry-run true|false] [--changes-approval ID] [--output …]
 ```
 
 - One value, or every value of the name and type (`--value` empty).
-- Nothing there: no change. Four eyes: `--verb remove-record`.
+- Nothing there: no change. Four eyes: `--verb delete-record`.
+- `remove record` is an alias of `delete record` for one release, in the same way.
 
 ## set ttl
 

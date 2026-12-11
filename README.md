@@ -6,7 +6,7 @@
 - One canonical form for every record, whichever provider or file it came from: names relative to the zone (`@` the zone), hosts absolute without the final dot, MX `10 host`, SRV `10 5 443 host`, CAA `0 issue "letsencrypt.org"`.
 - The desired state of a zone is one file, `$AO_HOME/config/dnsm/zones/<zone>.yaml`: a record set it names is made exactly the file's; a set it does not name is left (or removed with `prune: true` — never cert's `_acme-challenge` records, never the zone's NS).
 - `plan zone` lists the changes in the order apply makes them (a CNAME that goes first, addresses before what points at them, removals of addresses last) and their digest (12 hex digits of SHA-256); a CNAME beside other records is a conflict apply refuses.
-- `apply zone`, `add record`, `remove record`, `set ttl` are dry runs unless `--dry-run false`; a production zone (the default — `production: false` says otherwise) needs a second person's approval of exactly the digest (`aoex usrm authorize --four-eyes`), given with `--changes-approval`.
+- `apply zone`, `create record`, `delete record`, `set ttl` are dry runs unless `--dry-run false`; a production zone (the default — `production: false` says otherwise) needs a second person's approval of exactly the digest (`aoex usrm authorize --four-eyes`), given with `--changes-approval`.
 - Every change is a line of `$AO_DATA/dnsm/audit.jsonl`, SHA-256-chained (the fleet's journal): who, when, the zone, the change, the digest, the approval, the outcome — never a secret; `list audit` shows it and proves the chain.
 - `check record | zone` asks every authoritative server of the zone directly (no recursion, no cache) and waits up to `--wait-for` seconds until all answer what should be there.
 - `import zone` writes a zone's desired-state file from what its provider holds or from a BIND zone file; `export zone` writes a zone as a desired-state file or a zone file.
@@ -21,7 +21,7 @@
 | `dnsm-core` | the model, the desired-state file, the plan and its digest, dnsm.yaml, the provider seam and its catalogue, the DNS messages (questions, RFC 2136 updates, AXFR, TSIG), the check against the authoritative servers, zone files, the audit, the challenge hook, secret references |
 | `dnsm-cloudns` | the ClouDNS provider |
 | `dnsm-rfc2136` | the RFC 2136 provider |
-| `aoex-dnsm` | `aoex dnsm list zones \| records \| providers \| audit`, `show record`, `plan zone`, `apply zone`, `add record`, `remove record`, `set ttl`, `check record \| zone`, `import zone`, `export zone` |
+| `aoex-dnsm` | `aoex dnsm list zones \| records \| providers \| audit`, `show record`, `plan zone`, `apply zone`, `create record`, `delete record`, `set ttl`, `check record \| zone`, `import zone`, `export zone` |
 
 > **substrate · platform** · kind service · surfaces: CLI (`aoex dnsm`), GUI (Estate › DNS, and the family's own views)
 

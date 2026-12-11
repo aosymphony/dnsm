@@ -773,8 +773,8 @@ mod tests {
         assert!(parse(&[0; 5]).is_err());
     }
 
-    // tests: add record
-    // tests: remove record
+    // tests: create record
+    // tests: delete record
     // tests: set ttl
     #[test]
     fn every_managed_type_writes_and_reads_its_canonical_value() {

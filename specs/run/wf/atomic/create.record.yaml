@@ -2,23 +2,25 @@
 # — do not edit; regenerate. An ATOMIC command's card (user-ruled 2026-10-01):
 # one step, the compiled command itself, so it runs under a workflow engine
 # (and a workload engine's resource control) like every other command.
-name: remove record
+name: create record
 kind: atomic
 group: execute
 description: |-
-  A record removed — one value, or every value of the name and type — a dry run unless --dry-run false; four eyes for a production zone
+  One record added beside what its name holds — a dry run unless --dry-run false; four eyes for a production zone
 runner: shell
 parameters:
   ZONE: {required: true}
   NAME: {required: true}
   TYPE: {required: true}
+  VALUE: {required: true}
 variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
   ZONE: ''  # The zone (aomation.net)
   NAME: ''  # The name (relative to the zone, @ the zone itself, or the full name)
   TYPE: ''  # The type: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR
-  VALUE: ''  # Only this value; empty = every value of the name and type
+  VALUE: ''  # The value in its type's form
+  TTL: '3600'  # The time to live, seconds (ClouDNS takes 60, 300, 900, 1800, 3600, …)
   PROVIDER: ''  # The provider; empty = the zone's
   DRY_RUN: 'true'  # true (the default) = plan and say what would change, change nothing; false = make the change — true | false
   CHANGES_APPROVAL: ''  # The id of the approval another account granted for exactly this change (its digest; a production zone); empty = none
@@ -28,5 +30,5 @@ variables:
 tasks:
 - name: record
   command: >-
-    aoex dnsm remove record --zone "${ZONE}" --name "${NAME}" --type "${TYPE}" --value "${VALUE}" --provider "${PROVIDER}" --dry-run "${DRY_RUN}" --changes-approval "${CHANGES_APPROVAL}" --output "${OUTPUT}"
+    aoex dnsm create record --zone "${ZONE}" --name "${NAME}" --type "${TYPE}" --value "${VALUE}" --ttl "${TTL}" --provider "${PROVIDER}" --dry-run "${DRY_RUN}" --changes-approval "${CHANGES_APPROVAL}" --output "${OUTPUT}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

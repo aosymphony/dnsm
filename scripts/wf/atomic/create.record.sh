@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# add record.sh — standalone shell form of ../../../specs/run/wf/atomic/add.record.yaml.
+# create record.sh — standalone shell form of ../../../specs/run/wf/atomic/create.record.yaml.
 # One record added beside what its name holds — a dry run unless
 # --dry-run false; four eyes for a production zone
 # 1 step(s).
@@ -45,6 +45,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: record"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex dnsm add record --zone "${ZONE}" --name "${NAME}" --type "${TYPE}" --value "${VALUE}" --ttl "${TTL}" --provider "${PROVIDER}" --dry-run "${DRY_RUN}" --changes-approval "${CHANGES_APPROVAL}" --output "${OUTPUT}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex dnsm create record --zone "${ZONE}" --name "${NAME}" --type "${TYPE}" --value "${VALUE}" --ttl "${TTL}" --provider "${PROVIDER}" --dry-run "${DRY_RUN}" --changes-approval "${CHANGES_APPROVAL}" --output "${OUTPUT}"
 
-log "add record complete."
+log "create record complete."

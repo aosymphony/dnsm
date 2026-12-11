@@ -198,8 +198,8 @@ mod tests {
         }
     }
 
-    // tests: add record
-    // tests: remove record
+    // tests: create record
+    // tests: delete record
     // tests: set ttl
     #[test]
     fn a_secret_that_is_not_base64_is_refused_unrepeated_and_a_dead_server_is_said() {

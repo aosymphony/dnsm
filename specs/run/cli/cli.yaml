@@ -16,96 +16,6 @@ about: |-
   check asks the zone's authoritative servers and waits until they
   all answer it
 commands:
-  add:
-    about: |-
-      Add: record — one record added at the provider (a dry run
-      unless --dry-run false)
-    compiled: true
-    commands:
-      record:
-        about: |-
-          One record added beside what its name holds — a dry run unless
-          --dry-run false; four eyes for a production zone
-        about_long: |-
-          One record added beside what its name holds — a dry run unless
-          --dry-run false; four eyes for a production zone.
-
-          The value in its type's form: A 192.0.2.1, AAAA 2001:db8::1,
-          CNAME host.example.net, TXT any text, MX `10 mail.example.net`,
-          SRV `10 5 443 target.example.net`, CAA `0 issue
-          "letsencrypt.org"`, NS, PTR a host. A CNAME beside other records
-          is refused. A record the name holds already is no change. When
-          the zone has a desired-state file the record is not written into
-          it — the next apply would remove it again if the file manages
-          the set (said). Exit 0; 1 the provider refused the change; 3
-          refused.
-        parameters:
-          zone:
-            help: |-
-              The zone (aomation.net)
-            type: string
-            value: ZONE
-            required: true
-          name:
-            help: |-
-              The name (relative to the zone, @ the zone itself, or
-              the full name)
-            type: string
-            value: NAME
-            required: true
-          type:
-            help: |-
-              The type: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR
-            type: string
-            value: TYPE
-            required: true
-          value:
-            help: |-
-              The value in its type's form
-            type: string
-            value: VALUE
-            required: true
-          ttl:
-            help: |-
-              The time to live, seconds (ClouDNS takes 60, 300, 900,
-              1800, 3600, …)
-            type: uint
-            value: TTL
-            default: '3600'
-          provider:
-            help: |-
-              The provider; empty = the zone's
-            type: string
-            value: PROVIDER
-            default: ''
-          dry-run:
-            help: |-
-              true (the default) = plan and say what would change,
-              change nothing; false = make the change
-            type: enum
-            value: DRY_RUN
-            default: 'true'
-            possible_values:
-            - 'true'
-            - 'false'
-          changes-approval:
-            help: |-
-              The id of the approval another account granted for
-              exactly this change (its digest; a production zone);
-              empty = none
-            type: string
-            value: CHANGES_APPROVAL
-            default: ''
-          output:
-            help: |-
-              text for a person, json for a program, yaml
-            type: enum
-            value: OUTPUT
-            default: text
-            possible_values:
-            - text
-            - json
-            - yaml
   apply:
     about: |-
       Apply: zone — make the provider hold what the desired-state
@@ -300,6 +210,176 @@ commands:
               empty = the zone's NS records
             type: string
             value: NAMESERVERS
+            default: ''
+          output:
+            help: |-
+              text for a person, json for a program, yaml
+            type: enum
+            value: OUTPUT
+            default: text
+            possible_values:
+            - text
+            - json
+            - yaml
+  create:
+    about: |-
+      Create: record — one record added at the provider (a dry run
+      unless --dry-run false)
+    compiled: true
+    commands:
+      record:
+        about: |-
+          One record added beside what its name holds — a dry run unless
+          --dry-run false; four eyes for a production zone
+        about_long: |-
+          One record added beside what its name holds — a dry run unless
+          --dry-run false; four eyes for a production zone.
+
+          The value in its type's form: A 192.0.2.1, AAAA 2001:db8::1,
+          CNAME host.example.net, TXT any text, MX `10 mail.example.net`,
+          SRV `10 5 443 target.example.net`, CAA `0 issue
+          "letsencrypt.org"`, NS, PTR a host. A CNAME beside other records
+          is refused. A record the name holds already is no change. When
+          the zone has a desired-state file the record is not written into
+          it — the next apply would remove it again if the file manages
+          the set (said). Exit 0; 1 the provider refused the change; 3
+          refused.
+        parameters:
+          zone:
+            help: |-
+              The zone (aomation.net)
+            type: string
+            value: ZONE
+            required: true
+          name:
+            help: |-
+              The name (relative to the zone, @ the zone itself, or
+              the full name)
+            type: string
+            value: NAME
+            required: true
+          type:
+            help: |-
+              The type: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR
+            type: string
+            value: TYPE
+            required: true
+          value:
+            help: |-
+              The value in its type's form
+            type: string
+            value: VALUE
+            required: true
+          ttl:
+            help: |-
+              The time to live, seconds (ClouDNS takes 60, 300, 900,
+              1800, 3600, …)
+            type: uint
+            value: TTL
+            default: '3600'
+          provider:
+            help: |-
+              The provider; empty = the zone's
+            type: string
+            value: PROVIDER
+            default: ''
+          dry-run:
+            help: |-
+              true (the default) = plan and say what would change,
+              change nothing; false = make the change
+            type: enum
+            value: DRY_RUN
+            default: 'true'
+            possible_values:
+            - 'true'
+            - 'false'
+          changes-approval:
+            help: |-
+              The id of the approval another account granted for
+              exactly this change (its digest; a production zone);
+              empty = none
+            type: string
+            value: CHANGES_APPROVAL
+            default: ''
+          output:
+            help: |-
+              text for a person, json for a program, yaml
+            type: enum
+            value: OUTPUT
+            default: text
+            possible_values:
+            - text
+            - json
+            - yaml
+  delete:
+    about: |-
+      Delete: record — a record removed at the provider (a dry run
+      unless --dry-run false)
+    compiled: true
+    commands:
+      record:
+        about: |-
+          A record removed — one value, or every value of the name and
+          type — a dry run unless --dry-run false; four eyes for a
+          production zone
+        about_long: |-
+          A record removed — one value, or every value of the name and
+          type — a dry run unless --dry-run false; four eyes for a
+          production zone.
+
+          Nothing there is no change. When the zone's desired-state file
+          names the record the next apply adds it again (said). Exit 0; 1
+          the provider refused; 3 refused.
+        parameters:
+          zone:
+            help: |-
+              The zone (aomation.net)
+            type: string
+            value: ZONE
+            required: true
+          name:
+            help: |-
+              The name (relative to the zone, @ the zone itself, or
+              the full name)
+            type: string
+            value: NAME
+            required: true
+          type:
+            help: |-
+              The type: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR
+            type: string
+            value: TYPE
+            required: true
+          value:
+            help: |-
+              Only this value; empty = every value of the name and
+              type
+            type: string
+            value: VALUE
+            default: ''
+          provider:
+            help: |-
+              The provider; empty = the zone's
+            type: string
+            value: PROVIDER
+            default: ''
+          dry-run:
+            help: |-
+              true (the default) = plan and say what would change,
+              change nothing; false = make the change
+            type: enum
+            value: DRY_RUN
+            default: 'true'
+            possible_values:
+            - 'true'
+            - 'false'
+          changes-approval:
+            help: |-
+              The id of the approval another account granted for
+              exactly this change (its digest; a production zone);
+              empty = none
+            type: string
+            value: CHANGES_APPROVAL
             default: ''
           output:
             help: |-
@@ -673,86 +753,6 @@ commands:
             - text
             - json
             - yaml
-  remove:
-    about: |-
-      Remove: record — a record removed at the provider (a dry run
-      unless --dry-run false)
-    compiled: true
-    commands:
-      record:
-        about: |-
-          A record removed — one value, or every value of the name and
-          type — a dry run unless --dry-run false; four eyes for a
-          production zone
-        about_long: |-
-          A record removed — one value, or every value of the name and
-          type — a dry run unless --dry-run false; four eyes for a
-          production zone.
-
-          Nothing there is no change. When the zone's desired-state file
-          names the record the next apply adds it again (said). Exit 0; 1
-          the provider refused; 3 refused.
-        parameters:
-          zone:
-            help: |-
-              The zone (aomation.net)
-            type: string
-            value: ZONE
-            required: true
-          name:
-            help: |-
-              The name (relative to the zone, @ the zone itself, or
-              the full name)
-            type: string
-            value: NAME
-            required: true
-          type:
-            help: |-
-              The type: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR
-            type: string
-            value: TYPE
-            required: true
-          value:
-            help: |-
-              Only this value; empty = every value of the name and
-              type
-            type: string
-            value: VALUE
-            default: ''
-          provider:
-            help: |-
-              The provider; empty = the zone's
-            type: string
-            value: PROVIDER
-            default: ''
-          dry-run:
-            help: |-
-              true (the default) = plan and say what would change,
-              change nothing; false = make the change
-            type: enum
-            value: DRY_RUN
-            default: 'true'
-            possible_values:
-            - 'true'
-            - 'false'
-          changes-approval:
-            help: |-
-              The id of the approval another account granted for
-              exactly this change (its digest; a production zone);
-              empty = none
-            type: string
-            value: CHANGES_APPROVAL
-            default: ''
-          output:
-            help: |-
-              text for a person, json for a program, yaml
-            type: enum
-            value: OUTPUT
-            default: text
-            possible_values:
-            - text
-            - json
-            - yaml
   set:
     about: |-
       Set: ttl — a record set's time to live changed at the provider
@@ -785,8 +785,8 @@ commands:
             - show record
             - plan zone
             - apply zone
-            - add record
-            - remove record
+            - create record
+            - delete record
             - set ttl
             - check record
             - check zone
@@ -823,18 +823,6 @@ commands:
             type: string
             value: DESCRIPTION
         by_command:
-          add record:
-            about: |-
-              One record added beside what its name holds — a dry run unless
-              --dry-run false; four eyes for a production zone
-            parameters:
-            - zone
-            - type
-            - value
-            - ttl
-            - provider
-            - changes-approval
-            - output
           apply zone:
             about: |-
               Make the provider hold what the zone's desired-state file says:
@@ -868,6 +856,30 @@ commands:
             - file
             - wait-for
             - nameservers
+            - output
+          create record:
+            about: |-
+              One record added beside what its name holds — a dry run unless
+              --dry-run false; four eyes for a production zone
+            parameters:
+            - zone
+            - type
+            - value
+            - ttl
+            - provider
+            - changes-approval
+            - output
+          delete record:
+            about: |-
+              A record removed — one value, or every value of the name and
+              type — a dry run unless --dry-run false; four eyes for a
+              production zone
+            parameters:
+            - zone
+            - type
+            - value
+            - provider
+            - changes-approval
             - output
           export zone:
             about: |-
@@ -930,18 +942,6 @@ commands:
             - zone
             - file
             - provider
-            - output
-          remove record:
-            about: |-
-              A record removed — one value, or every value of the name and
-              type — a dry run unless --dry-run false; four eyes for a
-              production zone
-            parameters:
-            - zone
-            - type
-            - value
-            - provider
-            - changes-approval
             - output
           set policy:
             about: Set a parameter policy as its next version

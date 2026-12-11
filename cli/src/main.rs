@@ -8,7 +8,7 @@
 //!   and their digest.
 //! - `apply zone` — makes them (dry run by default; four eyes for a
 //!   production zone; every change an audit line).
-//! - `add record`, `remove record`, `set ttl` — one change, the same rules.
+//! - `create record`, `delete record`, `set ttl` — one change, the same rules.
 //! - `check record | zone` — what the zone's authoritative servers answer,
 //!   waited for until they all answer it.
 //! - `import zone` — the desired-state file written from the provider or a
@@ -63,15 +63,15 @@ enum Top {
         #[command(subcommand)]
         cmd: ApplyCmd,
     },
-    /// Add: record — one record added at the provider (a dry run unless --dry-run false).
-    Add {
+    /// Create: record — one record added at the provider (a dry run unless --dry-run false).
+    Create {
         #[command(subcommand)]
-        cmd: AddCmd,
+        cmd: CreateCmd,
     },
-    /// Remove: record — a record removed at the provider (a dry run unless --dry-run false).
-    Remove {
+    /// Delete: record — a record removed at the provider (a dry run unless --dry-run false).
+    Delete {
         #[command(subcommand)]
-        cmd: RemoveCmd,
+        cmd: DeleteCmd,
     },
     /// Set: ttl — a record set's time to live changed at the provider (a dry run unless --dry-run false).
     Set {
@@ -306,7 +306,7 @@ enum ApplyCmd {
 }
 
 #[derive(Subcommand)]
-enum AddCmd {
+enum CreateCmd {
     /// One record added beside what its name holds — a dry run unless --dry-run false; four eyes for a production zone.
     ///
     /// The value in its type's form: A 192.0.2.1, AAAA 2001:db8::1, CNAME
@@ -318,7 +318,7 @@ enum AddCmd {
     /// it again if the file manages the set (said). Exit 0; 1 the provider
     /// refused the change; 3 refused.
     #[command(
-        after_long_help = "Examples:\n  aoex dnsm add record --zone aomation.net --name wiki --type CNAME --value ao01.aomation.net --ttl 300\n  aoex dnsm add record --zone lab.example.net --name www --type A --value 192.0.2.1 --dry-run false"
+        after_long_help = "Examples:\n  aoex dnsm create record --zone aomation.net --name wiki --type CNAME --value ao01.aomation.net --ttl 300\n  aoex dnsm create record --zone lab.example.net --name www --type A --value 192.0.2.1 --dry-run false"
     )]
     Record {
         /// The zone (aomation.net).
@@ -351,14 +351,14 @@ enum AddCmd {
 }
 
 #[derive(Subcommand)]
-enum RemoveCmd {
+enum DeleteCmd {
     /// A record removed — one value, or every value of the name and type — a dry run unless --dry-run false; four eyes for a production zone.
     ///
     /// Nothing there is no change. When the zone's desired-state file
     /// names the record the next apply adds it again (said). Exit 0; 1 the
     /// provider refused; 3 refused.
     #[command(
-        after_long_help = "Examples:\n  aoex dnsm remove record --zone aomation.net --name old --type A\n  aoex dnsm remove record --zone aomation.net --name @ --type TXT --value 'v=spf1 -all' --dry-run false"
+        after_long_help = "Examples:\n  aoex dnsm delete record --zone aomation.net --name old --type A\n  aoex dnsm delete record --zone aomation.net --name @ --type TXT --value 'v=spf1 -all' --dry-run false"
     )]
     Record {
         /// The zone (aomation.net).
@@ -546,8 +546,42 @@ enum ExportCmd {
     },
 }
 
+/// THE RENAMED COMMANDS: old words → the words of today. AO makes a record at
+/// the provider, so it is created and deleted (create ↔ delete for what
+/// exists only through AO, add ↔ remove for what goes into a list AO keeps —
+/// the fleet's rule, op/ao docs/md/commands.md). An old name runs as an alias
+/// for one release and says the new one; the call is rewritten before the
+/// parser, the policy pass and a four-eyes approval read it.
+const RENAMED_COMMANDS: &[(&[&str; 2], &[&str; 2])] = &[(&["add", "record"], &["create", "record"]), (&["remove", "record"], &["delete", "record"])];
+
+/// The call with a renamed command's old words replaced by today's — the
+/// command first, or after `run` / `help`, in either syntax order — and the
+/// two names (old, new); `None` when the call uses no old name.
+fn renamed(argv: &[String]) -> Option<(Vec<String>, String, String)> {
+    let at = usize::from(matches!(argv.first().map(String::as_str), Some("run" | "help")));
+    let (a, b) = (argv.get(at)?.as_str(), argv.get(at + 1)?.as_str());
+    let (old, new) = RENAMED_COMMANDS.iter().find(|(old, _)| (old[0] == a && old[1] == b) || (old[0] == b && old[1] == a))?;
+    let mut out = argv[..at].to_vec();
+    out.extend(new.iter().map(|w| w.to_string()));
+    out.extend_from_slice(&argv[at + 2..]);
+    Some((out, old.join(" "), new.join(" ")))
+}
+
 fn main() -> ExitCode {
     command_spec::release_main!();
+    // A RENAMED COMMAND's old name runs as its words of today: this binary
+    // again with the call rewritten, after one line that names the new command
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    if let Some((now, old, new)) = renamed(&argv) {
+        use std::os::unix::process::CommandExt;
+        eprintln!("dnsm: `{old}` is `aoex dnsm {new}` now — the old name is an alias for this release only");
+        let e = match std::env::current_exe() {
+            Ok(exe) => std::process::Command::new(exe).args(&now).exec().to_string(),
+            Err(e) => e.to_string(),
+        };
+        eprintln!("dnsm: {e}");
+        return ExitCode::FAILURE;
+    }
     let cli = command_spec::clap_bridge::parse_with_policy::<Cli>();
     match run(cli) {
         Ok(code) => code,
@@ -569,10 +603,10 @@ fn run(cli: Cli) -> Result<ExitCode, ops::Fail> {
         Top::Show { cmd: ShowCmd::Record { zone, name, rtype, provider, output } } => show_record(&env, &zone, &name, &rtype, &provider, output),
         Top::Plan { cmd: PlanCmd::Zone { zone, file, provider, output } } => plan_zone(&env, &zone, &file, &provider, output),
         Top::Apply { cmd: ApplyCmd::Zone { zone, file, provider, dry_run, approval, output } } => apply_zone(&env, &zone, &file, &provider, dry_run, &approval, output),
-        Top::Add { cmd: AddCmd::Record { zone, name, rtype, value, ttl, provider, dry_run, approval, output } } => {
+        Top::Create { cmd: CreateCmd::Record { zone, name, rtype, value, ttl, provider, dry_run, approval, output } } => {
             one_change(&env, OneChange::Add { value, ttl }, &zone, &name, &rtype, &provider, dry_run, &approval, output)
         }
-        Top::Remove { cmd: RemoveCmd::Record { zone, name, rtype, value, provider, dry_run, approval, output } } => {
+        Top::Delete { cmd: DeleteCmd::Record { zone, name, rtype, value, provider, dry_run, approval, output } } => {
             one_change(&env, OneChange::Remove { value }, &zone, &name, &rtype, &provider, dry_run, &approval, output)
         }
         Top::Set { cmd: SetCmd::Ttl { zone, name, rtype, ttl, provider, dry_run, approval, output } } => {
@@ -624,4 +658,36 @@ fn gen_man(out: &std::path::Path) -> Result<(), String> {
         Ok(())
     }
     write(&command_spec::clap_bridge::with_policy(Cli::command(), "dnsm"), "aoex-dnsm", out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn a(words: &[&str]) -> Vec<String> {
+        words.iter().map(|w| w.to_string()).collect()
+    }
+
+    // tests: create record, delete record
+    #[test]
+    fn a_renamed_commands_old_name_runs_as_the_new_one() {
+        for (old, new) in [("add", "create"), ("remove", "delete")] {
+            let (now, was, is) = renamed(&a(&[old, "record", "--zone", "z"])).unwrap();
+            assert_eq!(now, a(&[new, "record", "--zone", "z"]));
+            assert_eq!((was, is), (format!("{old} record"), format!("{new} record")));
+            assert_eq!(renamed(&a(&["record", old, "--zone", "z"])).unwrap().0, a(&[new, "record", "--zone", "z"]));
+            assert_eq!(renamed(&a(&["run", old, "record"])).unwrap().0, a(&["run", new, "record"]));
+            assert_eq!(renamed(&a(&["help", old, "record"])).unwrap().0, a(&["help", new, "record"]));
+            assert!(renamed(&a(&[new, "record"])).is_none());
+        }
+        assert!(renamed(&a(&["add"])).is_none());
+        assert!(renamed(&a(&["list", "records"])).is_none());
+        // the parser knows the new words and no longer the old ones
+        use clap::CommandFactory;
+        let c = Cli::command();
+        let subs = |v: &str| c.find_subcommand(v).map(|s| s.get_subcommands().map(|x| x.get_name().to_string()).collect::<Vec<_>>());
+        assert_eq!(subs("create"), Some(vec!["record".to_string()]));
+        assert_eq!(subs("delete"), Some(vec!["record".to_string()]));
+        assert!(subs("add").is_none() && subs("remove").is_none());
+    }
 }

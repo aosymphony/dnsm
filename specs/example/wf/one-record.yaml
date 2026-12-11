@@ -10,7 +10,7 @@
 name: one-record
 kind: complex
 group: execute
-card: add record
+card: create record
 description: |-
   Add a record, set its ttl, check it at the authoritative servers, remove it — on a zone that is not production.
 runner: shell
@@ -21,7 +21,7 @@ variables:
 tasks:
 - name: add
   command: >-
-    aoex dnsm add record --zone "${ZONE}" --name "${NAME}" --type A --value "${VALUE}" --ttl 300 --dry-run false
+    aoex dnsm create record --zone "${ZONE}" --name "${NAME}" --type A --value "${VALUE}" --ttl 300 --dry-run false
 - name: ttl
   command: >-
     aoex dnsm set ttl --zone "${ZONE}" --name "${NAME}" --type A --ttl 60 --dry-run false
@@ -30,7 +30,7 @@ tasks:
     aoex dnsm check record --zone "${ZONE}" --name "${NAME}" --type A --value "${VALUE}" --wait-for 120
 - name: remove
   command: >-
-    aoex dnsm remove record --zone "${ZONE}" --name "${NAME}" --type A --dry-run false
+    aoex dnsm delete record --zone "${ZONE}" --name "${NAME}" --type A --dry-run false
 edges:
 - from: add
   to: ttl

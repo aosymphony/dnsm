@@ -12,10 +12,12 @@
 # mismatch (exit 1, DNSM1013W, DNSM1014E); while the server is stale (it
 # answers the state before) the wait gives up at its ceiling, and once it
 # catches up within the wait the check passes. check zone asks every set of
-# a desired-state file — with no provider spoken to.
+# a desired-state file — with no provider spoken to. The old names `add
+# record` and `remove record` run as create record and delete record, each
+# after one line that names the new command.
 name: record-changes-check
 description: |-
-  Scenario: dnsm add record | set ttl | remove record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval refused DNSM1006E) and check record | check zone against a name-server stand-in — answered, a mismatch exit 1 (DNSM1013W/DNSM1014E), a stale server waited for until its ceiling and until it catches up.
+  Scenario: dnsm create record | set ttl | delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval refused DNSM1006E) and check record | check zone against a name-server stand-in — answered, a mismatch exit 1 (DNSM1013W/DNSM1014E), a stale server waited for until its ceiling and until it catches up.
 runner: shell
 variables:
   WORK: ''   # the scratch for captures. Required.
@@ -38,12 +40,12 @@ tasks:
   depends_on: [start-the-fake-estate]
   command: >-
     set -e; z=lab.example.net; cp "${WORK}/fake/state.json" "${WORK}/s0.json";
-    aoex dnsm add record --zone $z --name www --type A --value 192.0.2.7 --ttl 300 2> "${WORK}/dry.err"; grep -q '^DNSM8120I .*DRY RUN: nothing changed — aoex dnsm add record: add www 300 A 192.0.2.7 at cloudns for lab.example.net, digest [0-9a-f]\{12\}$' "${WORK}/dry.err";
+    aoex dnsm create record --zone $z --name www --type A --value 192.0.2.7 --ttl 300 2> "${WORK}/dry.err"; grep -q '^DNSM8120I .*DRY RUN: nothing changed — aoex dnsm create record: add www 300 A 192.0.2.7 at cloudns for lab.example.net, digest [0-9a-f]\{12\}$' "${WORK}/dry.err";
     cmp -s "${WORK}/s0.json" "${WORK}/fake/state.json";
-    aoex dnsm add record --zone $z --name www --type A --value 192.0.2.7 --ttl 300 --dry-run false 2> "${WORK}/add.err"; grep -q '^DNSM1010I add record lab.example.net: 1 of 1 change(s) made at cloudns' "${WORK}/add.err";
-    aoex dnsm add record --zone $z --name www.lab.example.net. --type a --value 192.0.2.7 --ttl 300 --dry-run false 2> "${WORK}/again.err"; grep -q '^DNSM1021I nothing to change in lab.example.net' "${WORK}/again.err";
-    rc=0; aoex dnsm add record --zone $z --name www --type CNAME --value ao01.example.net --dry-run false 2> "${WORK}/cn.err" || rc=$?; test "$rc" -eq 3; grep -q 'add record: www: a CNAME and other records at one name' "${WORK}/cn.err";
-    rc=0; aoex dnsm add record --zone $z --name x --type A --value 192.0.2.8 --ttl 120 --dry-run false 2> "${WORK}/ttl.err" || rc=$?; test "$rc" -eq 3; grep -q 'ttl 120: ClouDNS takes 60, 300, 900' "${WORK}/ttl.err";
+    aoex dnsm create record --zone $z --name www --type A --value 192.0.2.7 --ttl 300 --dry-run false 2> "${WORK}/add.err"; grep -q '^DNSM1010I create record lab.example.net: 1 of 1 change(s) made at cloudns' "${WORK}/add.err";
+    aoex dnsm create record --zone $z --name www.lab.example.net. --type a --value 192.0.2.7 --ttl 300 --dry-run false 2> "${WORK}/again.err"; grep -q '^DNSM1021I nothing to change in lab.example.net' "${WORK}/again.err";
+    rc=0; aoex dnsm create record --zone $z --name www --type CNAME --value ao01.example.net --dry-run false 2> "${WORK}/cn.err" || rc=$?; test "$rc" -eq 3; grep -q 'create record: www: a CNAME and other records at one name' "${WORK}/cn.err";
+    rc=0; aoex dnsm create record --zone $z --name x --type A --value 192.0.2.8 --ttl 120 --dry-run false 2> "${WORK}/ttl.err" || rc=$?; test "$rc" -eq 3; grep -q 'ttl 120: ClouDNS takes 60, 300, 900' "${WORK}/ttl.err";
     aoex dnsm set ttl --zone $z --name www --type A --ttl 60 --dry-run false 2> "${WORK}/set.err"; grep -q 'applied: set-ttl www A 192.0.2.7 300 → 60' "${WORK}/set.err";
     rc=0; aoex dnsm set ttl --zone $z --name nope --type A --ttl 60 2> "${WORK}/nope.err" || rc=$?; test "$rc" -eq 3; grep -q '^DNSM1020E no record nope A in lab.example.net' "${WORK}/nope.err";
     out=$(aoex dnsm list records --zone $z --name www); grep -q '^www  *60  *A  *192.0.2.7' <<<"$out";
@@ -53,8 +55,8 @@ tasks:
   depends_on: [add-set-remove]
   command: >-
     set -e; cp "${WORK}/fake/state.json" "${WORK}/s1.json";
-    rc=0; aoex dnsm remove record --zone example.net --name www --type A --dry-run false 2> "${WORK}/p.err" || rc=$?; test "$rc" -eq 3;
-    grep -q "^DNSM1006E four eyes: the changes [0-9a-f]\{12\} of the production zone example.net" "${WORK}/p.err"; grep -q -- '--verb remove-record --param changes=' "${WORK}/four-eyes.log";
+    rc=0; aoex dnsm delete record --zone example.net --name www --type A --dry-run false 2> "${WORK}/p.err" || rc=$?; test "$rc" -eq 3;
+    grep -q "^DNSM1006E four eyes: the changes [0-9a-f]\{12\} of the production zone example.net" "${WORK}/p.err"; grep -q -- '--verb delete-record --param changes=' "${WORK}/four-eyes.log";
     cmp -s "${WORK}/s1.json" "${WORK}/fake/state.json"
 - name: check-record-against-the-name-server
   depends_on: [production-needs-its-approval]
@@ -64,7 +66,7 @@ tasks:
     rc=0; aoex dnsm check record --zone $z --name www --type A --value 192.0.2.99 --nameservers "$ns" 2> "${WORK}/c2.err" > /dev/null || rc=$?; test "$rc" -eq 1;
     grep -q "^DNSM1013W check www.lab.example.net A: $ns answers 192.0.2.7 (NOERROR) — expected 192.0.2.99" "${WORK}/c2.err"; grep -q '^DNSM1014E check: 1 of 1 answer(s) are not what is expected after 0 s' "${WORK}/c2.err";
     cp "${WORK}/fake/state.json" "${WORK}/fake/stale.state"; touch "${WORK}/fake/stale";
-    aoex dnsm remove record --zone $z --name www --type A --value 192.0.2.7 --dry-run false 2> /dev/null;
+    aoex dnsm delete record --zone $z --name www --type A --value 192.0.2.7 --dry-run false 2> /dev/null;
     rc=0; aoex dnsm check record --zone $z --name www --type A --value '' --nameservers "$ns" --wait-for 2 --output json > "${WORK}/c3.json" 2> "${WORK}/c3.err" || rc=$?; test "$rc" -eq 1;
     python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["expected"] == [] and d["expected_from"] == "the provider" and d["answers"][0]["values"] == ["192.0.2.7"] and d["waited_s"] >= 1, d' "${WORK}/c3.json";
     ( sleep 2; rm -f "${WORK}/fake/stale" ) &
@@ -80,8 +82,18 @@ tasks:
     echo "  - { name: www, type: A, value: 192.0.2.250 }" >> "${WORK}/ex.yaml";
     rc=0; aoex dnsm check zone --file "${WORK}/ex.yaml" --nameservers "$ns" > /dev/null 2> "${WORK}/z.err" || rc=$?; test "$rc" -eq 1; grep -q 'www.example.net A: .* answers 192.0.2.1 (NOERROR) — expected 192.0.2.250' "${WORK}/z.err";
     rc=0; aoex dnsm check zone --zone example.net --nameservers "$ns" 2> "${WORK}/nf.err" || rc=$?; test "$rc" -eq 3; grep -q '^DNSM1025E check zone: example.net has no desired-state file' "${WORK}/nf.err"
-- name: stop-the-fake-estate
+- name: the-old-names-are-aliases
   depends_on: [check-zone-from-a-file-alone]
+  command: >-
+    set -e; z=lab.example.net;
+    aoex dnsm add record --zone $z --name old-name --type A --value 192.0.2.9 --ttl 300 --dry-run false 2> "${WORK}/alias-add.err";
+    grep -q '^dnsm: `add record` is `aoex dnsm create record` now — the old name is an alias for this release only$' "${WORK}/alias-add.err"; grep -q '^DNSM1010I create record lab.example.net: 1 of 1 change(s) made at cloudns' "${WORK}/alias-add.err";
+    out=$(aoex dnsm list records --zone $z --name old-name); grep -q '^old-name  *300  *A  *192.0.2.9' <<<"$out";
+    aoex dnsm remove record --zone $z --name old-name --type A --dry-run false 2> "${WORK}/alias-remove.err";
+    grep -q '^dnsm: `remove record` is `aoex dnsm delete record` now — the old name is an alias for this release only$' "${WORK}/alias-remove.err"; grep -q '^DNSM1010I delete record lab.example.net: 1 of 1 change(s) made at cloudns' "${WORK}/alias-remove.err";
+    out=$(aoex dnsm list records --zone $z --name old-name); ! grep -q '192.0.2.9' <<<"$out"
+- name: stop-the-fake-estate
+  depends_on: [the-old-names-are-aliases]
   command: >-
     bash "${REPO}/specs/test/cli/fixtures/fake-estate.sh" stop "${WORK}/fake"
 edges:
@@ -94,4 +106,6 @@ edges:
 - from: check-record-against-the-name-server
   to: check-zone-from-a-file-alone
 - from: check-zone-from-a-file-alone
+  to: the-old-names-are-aliases
+- from: the-old-names-are-aliases
   to: stop-the-fake-estate

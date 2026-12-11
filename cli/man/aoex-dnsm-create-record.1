@@ -1,10 +1,10 @@
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
-.TH aoex-dnsm-add-record 1  "aoex-dnsm-add-record " 
+.TH aoex-dnsm-create-record 1  "aoex-dnsm-create-record " 
 .SH NAME
-aoex\-dnsm\-add\-record \- One record added beside what its name holds — a dry run unless \-\-dry\-run false; four eyes for a production zone
+aoex\-dnsm\-create\-record \- One record added beside what its name holds — a dry run unless \-\-dry\-run false; four eyes for a production zone
 .SH SYNOPSIS
-\fBaoex\-dnsm\-add\-record\fR <\fB\-\-zone\fR> <\fB\-\-name\fR> <\fB\-\-type\fR> <\fB\-\-value\fR> [\fB\-\-ttl\fR] [\fB\-\-provider\fR] [\fB\-\-dry\-run\fR] [\fB\-\-changes\-approval\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+\fBaoex\-dnsm\-create\-record\fR <\fB\-\-zone\fR> <\fB\-\-name\fR> <\fB\-\-type\fR> <\fB\-\-value\fR> [\fB\-\-ttl\fR] [\fB\-\-provider\fR] [\fB\-\-dry\-run\fR] [\fB\-\-changes\-approval\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 One record added beside what its name holds — a dry run unless \-\-dry\-run false; four eyes for a production zone.
 .PP
@@ -64,5 +64,5 @@ yaml
 Print help (see a summary with \*(Aq\-h\*(Aq)
 .SH EXTRA
 Examples:
-  aoex dnsm add record \-\-zone aomation.net \-\-name wiki \-\-type CNAME \-\-value ao01.aomation.net \-\-ttl 300
-  aoex dnsm add record \-\-zone lab.example.net \-\-name www \-\-type A \-\-value 192.0.2.1 \-\-dry\-run false
+  aoex dnsm create record \-\-zone aomation.net \-\-name wiki \-\-type CNAME \-\-value ao01.aomation.net \-\-ttl 300
+  aoex dnsm create record \-\-zone lab.example.net \-\-name www \-\-type A \-\-value 192.0.2.1 \-\-dry\-run false
