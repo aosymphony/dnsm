@@ -68,7 +68,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `create record` | unit | 1 more in `dnsm-rfc2136` | test | |
 | `create record` | integration | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
 | `create record` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as signed updates, check zone at BIND all answered, plan clean, set ttl, rem… |
-| `delete policy` | — | — | — | not tested yet |
+| `delete policy` | — | — | — | excluded by the test plan |
 | `delete record` | cli | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
 | `delete record` | unit | `aoex-dnsm` `a_renamed_commands_old_name_runs_as_the_new_one` | test | a renamed commands old name runs as the new one |
 | `delete record` | unit | `dnsm-cloudns` `a_record_is_removed_by_its_id_or_found_by_its_value` | test | a record is removed by its id or found by its value |
@@ -140,12 +140,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 
 ## 3. Not tested yet
 
-A required kind without a test, and the rule that requires it.
-
-| command | missing | required because |
-|---|---|---|
-| `delete policy` | cli | every command |
-| `delete policy` | unit | a spec command of a family with Rust crates |
+Every command has every required kind.
 
 ## 4. Called, the result not checked
 
@@ -155,6 +150,7 @@ None.
 
 | command | reason |
 |---|---|
+| `delete policy` | the router's own commands (ao-clap, the same code in every family) — tested once, by aoex's scenario policy-router |
 | `get policy` | the router's own commands (ao-clap, the same code in every family) — tested once, by aoex's scenario policy-router |
 | `set policy` | the router's own commands (ao-clap, the same code in every family) — tested once, by aoex's scenario policy-router |
 
