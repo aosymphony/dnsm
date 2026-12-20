@@ -31,7 +31,7 @@ tasks:
   depends_on: [start-the-fake-estate]
   command: >-
     set -e; f="${AO_HOME}/config/dnsm/zones/example.net.yaml";
-    aoex dnsm import zone --zone example.net --dry-run > "${WORK}/dry.yaml" 2> "${WORK}/dry.err"; test ! -e "$f"; grep -q '^zone: example.net$' "${WORK}/dry.yaml";
+    aoex dnsm import zone --zone example.net --dry-run true > "${WORK}/dry.yaml" 2> "${WORK}/dry.err"; test ! -e "$f"; grep -q '^zone: example.net$' "${WORK}/dry.yaml";
     grep -q 'DRY RUN: nothing changed — aoex dnsm import zone: 7 record(s) from the provider cloudns would be written to ' "${WORK}/dry.err";
     aoex dnsm import zone --zone example.net 2> "${WORK}/imp.err"; grep -q "^DNSM1016I imported example.net: 7 record(s) from the provider cloudns → $f" "${WORK}/imp.err";
     grep -q '^# the desired state of example.net — imported from the provider cloudns' "$f"; grep -q '^- _acme-challenge\*$' "$f"; ! grep -q '^provider:' "$f" || exit 1;

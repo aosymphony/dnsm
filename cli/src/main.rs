@@ -495,7 +495,7 @@ enum ImportCmd {
     /// types dnsm does not manage are left out and counted. --dry-run:
     /// the file printed, nothing written. Exit 0; 3 refused.
     #[command(
-        after_long_help = "Examples:\n  aoex dnsm import zone --zone aomation.net\n  aoex dnsm import zone --zone lab.example.net --from file --file lab.zone\n  aoex dnsm import zone --zone aomation.net --dry-run"
+        after_long_help = "Examples:\n  aoex dnsm import zone --zone aomation.net\n  aoex dnsm import zone --zone lab.example.net --from file --file lab.zone\n  aoex dnsm import zone --zone aomation.net --dry-run true"
     )]
     Zone {
         /// The zone (aomation.net).

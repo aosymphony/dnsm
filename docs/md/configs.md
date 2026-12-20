@@ -13,7 +13,7 @@ topic: configs
 |---|---|---|
 | `$AO_HOME/config/dnsm/dnsm.yaml` | the providers (kind, keys, secrets by reference) and the zones (provider, production) | the administrator |
 | `$AO_HOME/config/dnsm/zones/<zone>.yaml` | a zone's desired state | the administrator; `aoex dnsm import zone` writes the first one |
-| `$AO_HOME/config/dnsm/dnsm.env` | the settings (below) | `aoex cfgs set kv` |
+| `$AO_HOME/config/dnsm/dnsm.env` | the settings (below) | `aoex cfgs set key` |
 | `$AO_DATA/dnsm/audit.jsonl` | the audit of every change (0600, hash-chained) | dnsm |
 
 ## dnsm.yaml
