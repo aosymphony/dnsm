@@ -276,7 +276,7 @@ enum ApplyCmd {
     /// production zone (the default: `production: false` says otherwise)
     /// needs a second person's approval of exactly this digest —
     /// `aoex usrm authorize --family dnsm --verb apply-zone --param
-    /// changes=<digest> --four-eyes` — asked with `aoex usrm request
+    /// changes=<digest> --four-eyes true` — asked with `aoex usrm request
     /// approval --for "aoex dnsm apply-zone --changes <digest>"` and given with --changes-approval (`--approval` is the router's own flag, checked against the whole command line). A change that fails stops the
     /// apply there (the made ones stay, each in the audit). Afterwards the
     /// zone is planned again: what is still different is said. Exit 0; 1 a
