@@ -96,9 +96,111 @@ commands:
   check:
     about: |-
       Check: record, zone — what the zone's authoritative servers
-      answer, waited for
+      answer, waited for; dnssec — its keys and its parent's DS;
+      drift — every zone planned against its providers
     compiled: true
     commands:
+      dnssec:
+        about: |-
+          The zone's DNSSEC: its keys as every authoritative server
+          answers them, whether each signs, the parent's DS — and
+          whether the chain holds
+        about_long: |-
+          The zone's DNSSEC: its keys as every authoritative server
+          answers them, whether each signs, the parent's DS — and
+          whether the chain holds.
+
+          Each server is asked the zone's DNSKEY and its SOA with the DO
+          bit (the signatures come along); the parent's servers
+          (--parent-nameservers, else the parent zone's NS records) its
+          DS. The state: unsigned, unanchored (signed, the parent holds no
+          DS: the DS to publish is said — `aoex dnsm create record
+          --zone <parent> --name <label> --type DS --value …` where dnsm
+          manages the parent), secure (a DS of the parent is the
+          SHA-1/256/384 digest of a key-signing key), broken (the parent's
+          DS name no key), inconsistent (servers differ, one does not
+          sign). A read: nothing is changed. Exit 0 secure or unsigned; 1
+          unanchored, broken or inconsistent; 3 refused.
+        parameters:
+          zone:
+            help: |-
+              The zone (aomation.net)
+            type: string
+            value: ZONE
+            required: true
+          nameservers:
+            help: |-
+              The zone's servers to ask, comma-separated host or
+              host:port; empty = the zone's NS records
+            type: string
+            value: NAMESERVERS
+            default: ''
+          parent-nameservers:
+            help: |-
+              The parent zone's servers to ask for the DS,
+              comma-separated host or host:port; empty = the parent's
+              NS records
+            type: string
+            value: PARENT_NAMESERVERS
+            default: ''
+          output:
+            help: |-
+              text for a person, json for a program, yaml
+            type: enum
+            value: OUTPUT
+            default: text
+            possible_values:
+            - text
+            - json
+            - yaml
+      drift:
+        about: |-
+          Every zone with a desired-state file planned against its
+          provider: a zone whose provider differs has DRIFTED — told
+          through the notifier (ntfr)
+        about_long: |-
+          Every zone with a desired-state file planned against its
+          provider: a zone whose provider differs has DRIFTED — told
+          through the notifier (ntfr).
+
+          The scheduled form of plan zone (a read: nothing is changed).
+          For each zone (--zone one, else every file in the store) the
+          plan is made; changes or conflicts are drift. With --notify true
+          a zone that drifted is sent as the event dnsm.zone.drift
+          (warning, the zone and the digest named, one alert per zone),
+          and a zone that drifted the run before and holds its file again
+          as dnsm.zone.drift.resolved; what was told is kept in
+          `$AO_DATA/dnsm/drift.json`. A zone whose provider cannot be read
+          is said and counted, never drift. Run it on a schedule: `aoex
+          wfen create schedule --card "check drift" --every 1h`. Exit 0 no
+          drift; 1 a zone drifted or could not be read; 3 refused.
+        parameters:
+          zone:
+            help: |-
+              One zone; empty = every zone with a desired-state file
+            type: string
+            value: ZONE
+            default: ''
+          notify:
+            help: |-
+              Tell the notifier (ntfr) about drift and its end: true |
+              false
+            type: enum
+            value: NOTIFY
+            default: 'true'
+            possible_values:
+            - 'true'
+            - 'false'
+          output:
+            help: |-
+              text for a person, json for a program, yaml
+            type: enum
+            value: OUTPUT
+            default: text
+            possible_values:
+            - text
+            - json
+            - yaml
       record:
         about: |-
           What each authoritative server of the zone answers for one name
@@ -130,7 +232,8 @@ commands:
             required: true
           type:
             help: |-
-              The type: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR
+              The type: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR,
+              HTTPS, SVCB, TLSA, SSHFP, NAPTR, DS, ALIAS
             type: string
             value: TYPE
             required: true
@@ -260,7 +363,8 @@ commands:
             required: true
           type:
             help: |-
-              The type: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR
+              The type: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR,
+              HTTPS, SVCB, TLSA, SSHFP, NAPTR, DS, ALIAS
             type: string
             value: TYPE
             required: true
@@ -385,7 +489,8 @@ commands:
             required: true
           type:
             help: |-
-              The type: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR
+              The type: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR,
+              HTTPS, SVCB, TLSA, SSHFP, NAPTR, DS, ALIAS
             type: string
             value: TYPE
             required: true
@@ -662,10 +767,12 @@ commands:
       records:
         about: |-
           A zone's records at its provider: name, ttl, type, value — the
-          types dnsm manages (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR)
+          types dnsm manages (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR,
+          HTTPS, SVCB, TLSA, SSHFP, NAPTR, DS, ALIAS)
         about_long: |-
           A zone's records at its provider: name, ttl, type, value — the
-          types dnsm manages (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR).
+          types dnsm manages (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR,
+          HTTPS, SVCB, TLSA, SSHFP, NAPTR, DS, ALIAS).
 
           Read only. Each record says whether the zone's desired-state
           file names its set (`managed`), and the provider's id where it
@@ -681,7 +788,8 @@ commands:
           type:
             help: |-
               Only records of this type (A, AAAA, CNAME, TXT, MX, CAA,
-              SRV, NS, PTR); empty = every type
+              SRV, NS, PTR, HTTPS, SVCB, TLSA, SSHFP, NAPTR, DS,
+              ALIAS); empty = every type
             type: string
             value: TYPE
             default: ''
@@ -831,6 +939,8 @@ commands:
             - set ttl
             - check record
             - check zone
+            - check dnssec
+            - check drift
             - import zone
             - export zone
           name:
@@ -874,6 +984,25 @@ commands:
             - file
             - provider
             - changes-approval
+            - output
+          check dnssec:
+            about: |-
+              The zone's DNSSEC: its keys as every authoritative server
+              answers them, whether each signs, the parent's DS — and
+              whether the chain holds
+            parameters:
+            - zone
+            - nameservers
+            - parent-nameservers
+            - output
+          check drift:
+            about: |-
+              Every zone with a desired-state file planned against its
+              provider: a zone whose provider differs has DRIFTED — told
+              through the notifier (ntfr)
+            parameters:
+            - zone
+            - notify
             - output
           check record:
             about: |-
@@ -968,7 +1097,8 @@ commands:
           list records:
             about: |-
               A zone's records at its provider: name, ttl, type, value — the
-              types dnsm manages (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR)
+              types dnsm manages (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR,
+              HTTPS, SVCB, TLSA, SSHFP, NAPTR, DS, ALIAS)
             parameters:
             - zone
             - type
@@ -1041,7 +1171,8 @@ commands:
             required: true
           type:
             help: |-
-              The type: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR
+              The type: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR,
+              HTTPS, SVCB, TLSA, SSHFP, NAPTR, DS, ALIAS
             type: string
             value: TYPE
             required: true

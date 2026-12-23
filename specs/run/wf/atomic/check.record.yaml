@@ -17,7 +17,7 @@ variables:
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
   ZONE: ''  # The zone (aomation.net)
   NAME: ''  # The name (relative to the zone, @ the zone itself, or the full name)
-  TYPE: ''  # The type: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR
+  TYPE: ''  # The type: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR, HTTPS, SVCB, TLSA, SSHFP, NAPTR, DS, ALIAS
   VALUE: ''  # The one value expected; empty = the desired-state file's set, else the provider's
   WAIT_FOR: '0'  # Wait up to this many seconds for every server to answer it; 0 = look once
   NAMESERVERS: ''  # The servers to ask, comma-separated host or host:port; empty = the zone's NS records

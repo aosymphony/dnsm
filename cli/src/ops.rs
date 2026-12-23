@@ -868,11 +868,12 @@ pub fn one_change(env: &Env, what: OneChange, zone_name: &str, name: &str, rtype
                 (
                     "summary",
                     &format!(
-                        "{} at {} for {}, digest {digest}{}",
+                        "{} at {} for {}, digest {digest}{}{}",
                         pl.changes.iter().map(Change::line).collect::<Vec<_>>().join("; "),
                         z.provider,
                         z.zone,
-                        if z.production { format!("; four eyes: --verb {verb} --param changes={digest}") } else { String::new() }
+                        if z.production { format!("; four eyes: --verb {verb} --param changes={digest}") } else { String::new() },
+                        if env.zone_rights { format!("; the right: change on {}", zone_object(&z.zone)) } else { String::new() }
                     ),
                 ),
             ],

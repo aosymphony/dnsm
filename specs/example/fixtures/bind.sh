@@ -26,6 +26,10 @@
 set -euo pipefail
 IMAGE="${BIND_IMAGE:-docker.io/internetsystemsconsortium/bind9:9.20}"
 cmd="${1:?start|stop|available|log}"
+# podman keeps its images under the account's own home: a scenario's sandbox
+# HOME (an empty case directory) would hide them, so podman runs with the
+# account's home from the password database.
+podman() { HOME="$(getent passwd "$(id -u)" | cut -d: -f6)" command podman "$@"; }
 
 case "$cmd" in
 available)

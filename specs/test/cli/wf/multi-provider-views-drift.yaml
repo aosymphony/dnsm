@@ -70,7 +70,7 @@ tasks:
     rc=0; aoex dnsm check drift --output json > "${WORK}/d1.json" 2> "${WORK}/d1.err" || rc=$?; cat "${WORK}/d1.err"; test "$rc" -eq 1;
     grep -q '^DNSM1030W drift: lab.example.net at b differs from its desired state — 2 change(s), 0 conflict(s), digest [0-9a-f]\{12\}$' "${WORK}/d1.err";
     grep -q '^DNSM1032I check drift: 1 zone(s) planned, 1 drifted, 0 not read$' "${WORK}/d1.err";
-    grep -q -- '--event dnsm.zone.drift --title' "${WORK}/notify.log"; grep -q -- '--label zone=lab.example.net' "${WORK}/notify.log"; grep -qF 'b: remove app 300 A 198.51.100.99' "${WORK}/notify.log";
+    grep -q -- '--event dnsm.zone.drift --severity warning --title' "${WORK}/notify.log"; grep -q -- '--label zone=lab.example.net' "${WORK}/notify.log"; grep -qF 'b: remove app 300 A 198.51.100.99' "${WORK}/notify.log";
     python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); z=d["zones"][0]; assert z["drift"] and z["notified"] == "dnsm.zone.drift" and "b: add app 300 A 198.51.100.7" in z["lines"], z' "${WORK}/d1.json";
     aoex dnsm apply zone --zone lab.example.net --dry-run false 2> /dev/null; : > "${WORK}/notify.log";
     aoex dnsm check drift 2> "${WORK}/d2.err" > /dev/null; grep -q -- '--event dnsm.zone.drift.resolved' "${WORK}/notify.log"; test "$(wc -l < "${WORK}/notify.log")" -eq 1;
