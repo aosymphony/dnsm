@@ -7,8 +7,10 @@
 # TIER ∈ single | journey | subcommand, + `-fake` when the scenario runs
 # against a stand-in rather than the real component.
 import-export               single-fake  wf/import-export.yaml
+infoblox-wapi               single-fake  wf/infoblox-wapi.yaml
 multi-provider-views-drift  single-fake  wf/multi-provider-views-drift.yaml
 plan-apply-four-eyes        single-fake  wf/plan-apply-four-eyes.yaml
+powerdns-api                journey      wf/powerdns-api.yaml
 read-zones-records          single-fake  wf/read-zones-records.yaml
 record-changes-check        single-fake  wf/record-changes-check.yaml
 rfc2136-bind                journey      wf/rfc2136-bind.yaml

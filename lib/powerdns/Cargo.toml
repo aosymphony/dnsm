@@ -1,0 +1,27 @@
+[package]
+name = "dnsm-powerdns"
+description = "AO Platform — DNS management: the PowerDNS provider — the Authoritative Server's HTTP API (zones, record sets, PATCH REPLACE | DELETE), its API key by reference, a refusal said with what it means for the estate"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+readme.workspace = true
+publish = false
+
+[lib]
+name = "dnsm_powerdns"
+path = "src/lib.rs"
+
+[dependencies]
+dnsm-core  = { workspace = true }
+fndn-tls   = { workspace = true }
+serde      = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml = { workspace = true }
+zeroize    = { workspace = true }
+ureq       = { workspace = true }
+rustls-native-certs = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

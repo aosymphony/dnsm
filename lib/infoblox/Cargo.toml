@@ -1,0 +1,29 @@
+[package]
+name = "dnsm-infoblox"
+description = "AO Platform — DNS management: the Infoblox NIOS provider — its WAPI (zone_auth, record:<type> per zone and view, POST, PUT ttl, DELETE by _ref), basic auth by reference, the appliance's CA, a refusal said with what it means for the estate"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+readme.workspace = true
+publish = false
+
+[lib]
+name = "dnsm_infoblox"
+path = "src/lib.rs"
+
+[dependencies]
+dnsm-core  = { workspace = true }
+fndn-tls   = { workspace = true }
+serde      = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml = { workspace = true }
+zeroize    = { workspace = true }
+base64     = { workspace = true }
+ureq       = { workspace = true }
+rustls-pki-types    = { workspace = true }
+rustls-native-certs = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
