@@ -6,7 +6,7 @@ name: list providers
 kind: atomic
 group: execute
 description: |-
-  The provider kinds dnsm knows (cloudns live; rfc2136, powerdns and infoblox built; route53 a design) and the providers dnsm.yaml configures
+  The provider kinds dnsm knows (cloudns live; rfc2136, powerdns, infoblox, route53, azure, google and cloudflare built) and the providers dnsm.yaml configures
 runner: shell
 variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card

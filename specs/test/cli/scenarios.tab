@@ -6,6 +6,7 @@
 # Columns:  NAME  TIER  SCRIPT-OR-WORKFLOW [KEY=VALUE…]
 # TIER ∈ single | journey | subcommand, + `-fake` when the scenario runs
 # against a stand-in rather than the real component.
+cloud-providers             single-fake  wf/cloud-providers.yaml
 import-export               single-fake  wf/import-export.yaml
 infoblox-wapi               single-fake  wf/infoblox-wapi.yaml
 multi-provider-views-drift  single-fake  wf/multi-provider-views-drift.yaml
