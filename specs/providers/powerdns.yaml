@@ -13,8 +13,8 @@ class: dns-ipam
 subclass: dns
 version: 0.1.0
 supports:
-  - "PowerDNS Authoritative 5.0 (tested, sqlite3 backend)"
-state: live
+  - "PowerDNS Authoritative 5.0 (sqlite3 backend)"
+state: partial
 licence: MPL-2.0
 docs: [docs/md/providers.md]
 delivery:
@@ -25,5 +25,5 @@ contributes:
     load: builtin
     crate: dnsm-powerdns
     operations: [list-zones, list-records, add, remove, set-ttl]
-    state: live
+    state: partial
     note: "lib/powerdns/src/lib.rs: GET /api/v1/servers/<server_id>/zones (list zones), GET …/zones/<zone>. (the rrsets; content read by dnsm-core's zone-file reader, SOA and unmanaged types left out, disabled records not read), PATCH …/zones/<zone>. with one rrset of changetype REPLACE (the whole set after the change, disabled records kept) or DELETE (the last value); X-API-Key by reference (api_key_ref); https, http only on the loopback; 401/403/404/422 said with their meaning, never the key. zone_updated: none (PowerDNS serves at once; its secondaries are not reported). Live: pdns-auth 5.0 in a container (scenario powerdns-api): zones, import, an apply of every managed type, check zone at the server, set ttl, delete, a wrong key refused. NOT PROVEN: other backends (gmysql, gpgsql, LMDB), a TLS proxy in front of the API, server_id other than localhost"
