@@ -29,13 +29,14 @@ sandbox:
     AO_HOME: $CASE_TMP/appl
     AO_DATA: $CASE_TMP/data
     HOME: $CASE_TMP/user
+    ZONE_RIGHTS_LOG: $CASE_TMP/work/zone-rights.log
 tier: journey
 tasks:
 - name: a-powerdns-of-this-run
   command: >-
     F="${REPO}/specs/example/fixtures";
     bash "$F/pdns.sh" available || { echo "powerdns-api: podman or the image docker.io/powerdns/pdns-auth-50 is not here — SKIP"; exit 77; };
-    set -e; mkdir -p "${WORK}" "${HOME}" "${AO_HOME}/config/dnsm" "${AO_HOME}/config/secrets/dnsm"; chmod 700 "${AO_HOME}/config/secrets/dnsm";
+    set -e; mkdir -p "${WORK}" "${HOME}" "${AO_HOME}/config/dnsm" "${AO_HOME}/config/secrets/dnsm"; chmod 700 "${AO_HOME}/config/secrets/dnsm"; echo "AO_DNSM_FOUR_EYES_AOEX=${REPO}/specs/test/cli/fixtures/standins/aoex-four-eyes" > "${AO_HOME}/config/dnsm/dnsm.env";
     bash "$F/pdns.sh" start "${WORK}/pdns" dnsm.test; api="$(cat "${WORK}/pdns/api-port")";
     ( umask 077; cp "${WORK}/pdns/api-key" "${AO_HOME}/config/secrets/dnsm/pdns-api-key" );
     printf '%s\n' 'providers:' '  lab-pdns:' '    kind: powerdns' "    api: 'http://127.0.0.1:$api'" '    server_id: localhost' "    api_key_ref: 'file:${AO_HOME}/config/secrets/dnsm/pdns-api-key'" 'zones:' '  dnsm.test: { provider: lab-pdns, production: false }' > "${AO_HOME}/config/dnsm/dnsm.yaml";

@@ -22,13 +22,14 @@ sandbox:
     AO_HOME: $CASE_TMP/appl
     AO_DATA: $CASE_TMP/data
     HOME: $CASE_TMP/user
+    ZONE_RIGHTS_LOG: $CASE_TMP/work/zone-rights.log
 tier: single-fake
 audience: quick
 kinds: [cli, integration]
 tasks:
 - name: start-the-wapi
   command: >-
-    set -e; mkdir -p "${WORK}" "${HOME}"; bash "${REPO}/specs/test/cli/fixtures/infoblox-estate.sh" start "${WORK}/ib"
+    set -e; mkdir -p "${WORK}" "${HOME}" "${AO_HOME}/config/dnsm"; echo "AO_DNSM_FOUR_EYES_AOEX=${REPO}/specs/test/cli/fixtures/standins/aoex-four-eyes" > "${AO_HOME}/config/dnsm/dnsm.env"; bash "${REPO}/specs/test/cli/fixtures/infoblox-estate.sh" start "${WORK}/ib"
 - name: zones-and-records
   depends_on: [start-the-wapi]
   command: >-
