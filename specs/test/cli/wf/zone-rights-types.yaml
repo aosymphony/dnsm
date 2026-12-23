@@ -74,7 +74,7 @@ tasks:
     "  - { name: ao01, type: SSHFP, value: '4 2 9F86D081884C7D65' }"
     "  - { name: '@', type: NAPTR, value: '100 10 s SIP+D2U \"\" _sip._udp.types.example.net.' }"
     "  - { name: sub, type: DS, value: '2371 13 2 1F987CC6' }" > "$f";
-    cp "$f" "${AO_HOME}/config/dnsm/zones/types.example.net.yaml";
+    mkdir -p "${AO_HOME}/config/dnsm/zones"; cp "$f" "${AO_HOME}/config/dnsm/zones/types.example.net.yaml";
     aoex dnsm export zone --zone types.example.net --from desired --format bind --file "${WORK}/x.zone" 2> "${WORK}/x.err"; cat "${WORK}/x.zone";
     grep -q 'HTTPS 1 . alpn=h3,h2 port=443 ipv4hint=192.0.2.1$' "${WORK}/x.zone"; grep -q 'SVCB  1 dns.example.net. alpn=dot port=853$' "${WORK}/x.zone";
     grep -q 'TLSA  3 1 1 0a1b2c3d$' "${WORK}/x.zone"; grep -q 'SSHFP 4 2 9f86d081884c7d65$' "${WORK}/x.zone";
