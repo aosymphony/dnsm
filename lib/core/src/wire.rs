@@ -181,7 +181,7 @@ fn byte(s: &str) -> Result<u8, String> {
 
 /// Hex digits to bytes.
 fn unhex(h: &str) -> Result<Vec<u8>, String> {
-    if h.len() % 2 != 0 {
+    if !h.len().is_multiple_of(2) {
         return Err(format!("`{h}`: an odd count of hex digits"));
     }
     (0..h.len()).step_by(2).map(|i| u8::from_str_radix(&h[i..i + 2], 16).map_err(|_| format!("`{h}`: not hex"))).collect()

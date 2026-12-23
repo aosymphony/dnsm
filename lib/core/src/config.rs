@@ -257,8 +257,10 @@ pub fn zone_ctx(cfg: &Config, paths: &Paths, zone: Option<&str>, file: Option<&P
         (None, None) => true,
     };
     let primary_view = entry.and_then(|e| e.view.clone()).unwrap_or_else(|| DEFAULT_VIEW.to_string());
-    let mut targets = vec![Target { provider: provider.clone(), view: primary_view.clone(), role: "primary" }];
-    if let Some(e) = entry.filter(|e| e.provider.as_deref() == Some(provider.as_str()) || provider_flag.is_empty()) {
+    // the zone's own targets: its primary (dnsm.yaml's, else the one found), mirrors, views
+    let primary = entry.and_then(|e| e.provider.clone()).filter(|_| !provider_flag.is_empty()).unwrap_or_else(|| provider.clone());
+    let mut targets = vec![Target { provider: primary, view: primary_view.clone(), role: "primary" }];
+    if let Some(e) = entry {
         targets.extend(e.mirrors.iter().map(|m| Target { provider: m.clone(), view: primary_view.clone(), role: "mirror" }));
         targets.extend(e.views.iter().map(|(v, p)| Target { provider: p.clone(), view: v.clone(), role: "view" }));
     }

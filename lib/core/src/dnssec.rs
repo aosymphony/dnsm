@@ -138,7 +138,10 @@ pub struct Report {
     pub says: String,
 }
 
-fn ask_keys(server: SocketAddr, zone: &str, timeout: Duration) -> Result<(Vec<(u16, Vec<u8>)>, bool), String> {
+/// The keys a server answers (flags, rdata) and whether it signs the SOA.
+type Answered = (Vec<(u16, Vec<u8>)>, bool);
+
+fn ask_keys(server: SocketAddr, zone: &str, timeout: Duration) -> Result<Answered, String> {
     let a = wire::ask(server, &question_do(zone, TYPE_DNSKEY)?, timeout)?;
     if a.rcode != 0 {
         return Err(wire::rcode_word(a.rcode).to_string());

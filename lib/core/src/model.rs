@@ -401,7 +401,7 @@ pub fn canon_value(zone: &str, t: RType, value: &str) -> Result<String, String> 
 /// Hex in lower case, one word (`0A 1b` → `0a1b`); an even count of digits.
 fn canon_hex(what: &str, h: &str) -> Result<String, String> {
     let h = h.to_ascii_lowercase();
-    if h.is_empty() || h.len() % 2 != 0 || !h.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if h.is_empty() || !h.len().is_multiple_of(2) || !h.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(format!("{what} `{h}`: hex digits, an even count"));
     }
     Ok(h)
