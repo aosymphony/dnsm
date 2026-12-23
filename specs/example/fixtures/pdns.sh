@@ -22,6 +22,10 @@
 set -euo pipefail
 IMAGE="${PDNS_IMAGE:-docker.io/powerdns/pdns-auth-50}"
 cmd="${1:?start|stop|available|log|util}"
+# podman keeps its images under the account's own home: a scenario's sandbox
+# HOME (an empty case directory) would hide them, so podman runs with the
+# account's home from the password database.
+podman() { HOME="$(getent passwd "$(id -u)" | cut -d: -f6)" command podman "$@"; }
 
 case "$cmd" in
 available)
@@ -46,7 +50,7 @@ print(*found)')
   key="$(head -c 24 /dev/urandom | base64 | tr -d '/+=')"
   ( umask 077; printf '%s\n' "$key" > "$dir/api-key"
     printf '%s\n' "local-address=127.0.0.1:$dport" 'webserver=yes' 'api=yes' "api-key=$key" 'webserver-address=127.0.0.1' "webserver-port=$aport" \
-      'webserver-allow-from=127.0.0.1' 'default-ttl=300' 'loglevel=5' > "$dir/conf/ao.conf" )
+      'webserver-allow-from=127.0.0.1' 'default-ttl=300' 'loglevel=5' 'zone-cache-refresh-interval=0' 'security-poll-suffix=' > "$dir/conf/ao.conf" )
   name="v1190-dnsm-pdns-$$-$RANDOM"
   # root of the container is this user (rootless): it reads the 0600 configuration
   podman run -d --name "$name" --network host --user 0:0 -v "$dir/conf:/etc/powerdns/pdns.d:Z" "$IMAGE" > /dev/null

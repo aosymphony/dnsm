@@ -196,11 +196,9 @@ mod tests {
         for k in ["rfc2136", "powerdns", "infoblox"] {
             assert_eq!(kind(k).unwrap().state, "built", "{k}");
         }
-        for k in ["route53"] {
-            assert_eq!(kind(k).unwrap().state, "design", "{k}");
-            let e = Designed(kind(k).unwrap()).list_zones().unwrap_err();
-            assert!(e.contains("is a design, not built yet"), "{e}");
-        }
+        assert_eq!(kind("route53").unwrap().state, "design");
+        let e = Designed(kind("route53").unwrap()).list_zones().unwrap_err();
+        assert!(e.contains("is a design, not built yet"), "{e}");
         assert!(kind("nsd").is_none());
     }
 }

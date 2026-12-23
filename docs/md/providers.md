@@ -11,7 +11,7 @@ topic: providers
 |---|---|---|---|---|
 | `cloudns` | live | `dns/records.json` | `add-record`, `mod-record`, `delete-record` | `dns/list-zones.json` |
 | `rfc2136` (`bind`) | built, tested against BIND 9.20 | a TSIG-signed AXFR | TSIG-signed updates | none — the zones dnsm.yaml gives it |
-| `powerdns` | built, tested against PowerDNS Authoritative 5.0 | `GET …/zones/<zone>.` (the record sets) | `PATCH …/zones/<zone>.` (`REPLACE` \| `DELETE` per set) | `GET …/zones` |
+| `powerdns` | live, recorded against PowerDNS Authoritative 5.0.11 in podman (scenario `powerdns-api`) | `GET …/zones/<zone>.` (the record sets) | `PATCH …/zones/<zone>.` (`REPLACE` \| `DELETE` per set) | `GET …/zones` |
 | `route53` | design | — | — | — |
 | `infoblox` | built, tested against a WAPI stand-in; not yet against an appliance | `GET record:<type>` per zone and view | `POST record:<type>`, `PUT <_ref>`, `DELETE <_ref>` | `GET zone_auth` of the view |
 
