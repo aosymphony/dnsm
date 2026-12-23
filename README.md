@@ -21,6 +21,8 @@
 | `dnsm-core` | the model, the desired-state file, the plan and its digest, dnsm.yaml, the provider seam and its catalogue, the DNS messages (questions, RFC 2136 updates, AXFR, TSIG), the check against the authoritative servers, zone files, the audit, the challenge hook, secret references |
 | `dnsm-cloudns` | the ClouDNS provider |
 | `dnsm-rfc2136` | the RFC 2136 provider |
+| `dnsm-powerdns` | the PowerDNS provider (the Authoritative Server's HTTP API) |
+| `dnsm-infoblox` | the Infoblox NIOS provider (WAPI) |
 | `aoex-dnsm` | `aoex dnsm list zones \| records \| providers \| audit`, `show record`, `plan zone`, `apply zone`, `create record`, `delete record`, `set ttl`, `check record \| zone`, `import zone`, `export zone` |
 
 > **substrate · platform** · kind service · surfaces: CLI (`aoex dnsm`), GUI (Estate › DNS, and the family's own views)

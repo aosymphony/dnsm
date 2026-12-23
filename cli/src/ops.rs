@@ -76,6 +76,8 @@ pub fn make_provider(cfg: &Config, name: &str, timeout: u64) -> Result<Box<dyn P
     let made: Result<Box<dyn Provider>, String> = match e.kind.as_str() {
         "cloudns" => dnsm_cloudns::CloudnsConfig::from_options(&e.options).and_then(|c| dnsm_cloudns::Cloudns::new(&c, timeout)).map(|p| Box::new(p) as Box<dyn Provider>),
         "rfc2136" | "bind" => dnsm_rfc2136::Rfc2136Config::from_options(&e.options).and_then(|c| dnsm_rfc2136::Rfc2136::new(&c, timeout)).map(|p| Box::new(p) as Box<dyn Provider>),
+        "powerdns" => dnsm_powerdns::PowerdnsConfig::from_options(&e.options).and_then(|c| dnsm_powerdns::Powerdns::new(&c, timeout)).map(|p| Box::new(p) as Box<dyn Provider>),
+        "infoblox" => dnsm_infoblox::InfobloxConfig::from_options(&e.options).and_then(|c| dnsm_infoblox::Infoblox::new(&c, timeout)).map(|p| Box::new(p) as Box<dyn Provider>),
         k => match provider::kind(k) {
             Some(kind) => Ok(Box::new(provider::Designed(kind))),
             None => Err(format!("kind `{k}` is none dnsm knows")),

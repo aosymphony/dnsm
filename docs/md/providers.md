@@ -11,11 +11,11 @@ topic: providers
 |---|---|---|---|---|
 | `cloudns` | live | `dns/records.json` | `add-record`, `mod-record`, `delete-record` | `dns/list-zones.json` |
 | `rfc2136` (`bind`) | built, tested against BIND 9.20 | a TSIG-signed AXFR | TSIG-signed updates | none — the zones dnsm.yaml gives it |
-| `powerdns` | design | — | — | — |
+| `powerdns` | built, tested against PowerDNS Authoritative 5.0 | `GET …/zones/<zone>.` (the record sets) | `PATCH …/zones/<zone>.` (`REPLACE` \| `DELETE` per set) | `GET …/zones` |
 | `route53` | design | — | — | — |
-| `infoblox` | design | — | — | — |
+| `infoblox` | built, tested against a WAPI stand-in; not yet against an appliance | `GET record:<type>` per zone and view | `POST record:<type>`, `PUT <_ref>`, `DELETE <_ref>` | `GET zone_auth` of the view |
 
-- A provider of a design kind is accepted in dnsm.yaml; every call to it says it is not built yet and how it will work.
+- A provider of a design kind (route53) is accepted in dnsm.yaml; every call to it says it is not built yet and how it will work.
 
 ## ClouDNS
 
@@ -68,12 +68,36 @@ zones:
 - A set-ttl is one update that deletes and adds the record: the server applies both or neither.
 - BIND refuses an MX or SRV that points at an in-zone name without an address: the plan adds addresses first.
 
-## PowerDNS (design)
+## PowerDNS Authoritative (HTTP API)
 
-- Today: a PowerDNS Authoritative server is reached with `kind: rfc2136` (`dnsupdate=yes`, `allow-dnsupdate-from`, the key's `TSIG-ALLOW-DNSUPDATE` metadata, `allow-axfr-ips` or `TSIG-ALLOW-AXFR`).
-- The API provider: `GET /api/v1/servers/<server_id>/zones` (zones), `GET …/zones/<zone>.` (the record sets), `PATCH …/zones/<zone>.` with `changetype: REPLACE` (a set sent whole: an add, a removal of one value, a time to live) or `DELETE` (the last value).
-- Keys: `api`, `server_id` (default `localhost`), `api_key_ref`.
-- Testable in podman: `powerdns/pdns-auth` with the sqlite backend and the API on the loopback.
+```yaml
+providers:
+  lab-pdns:
+    kind: powerdns
+    api: 'https://pdns.example.net'
+    server_id: localhost
+    api_key_ref: 'safe://bao/kv/ao/dnsm/lab-pdns#api-key'
+zones:
+  lab.example.net: { provider: lab-pdns, production: false }
+```
+
+| Key | Default | What |
+|---|---|---|
+| `api` | — | the API's address without `/api/v1` (https; http only on the loopback — PowerDNS's own webserver speaks http: reach it through a TLS proxy or on the host itself) |
+| `server_id` | `localhost` | the server's id in the API |
+| `api_key_ref` | — | the server's `api-key`, by reference; sent as the `X-API-Key` header, never in a URL or a message |
+
+- The server needs `api=yes`, `webserver=yes`, `api-key`, and this host in `webserver-allow-from`.
+- Zones: `GET /api/v1/servers/<server_id>/zones`; Native and Primary zones are `primary`, Secondary zones `secondary`.
+- Records: `GET …/zones/<zone>.`; every record set of a managed type, its `content` read as a zone-file value (hosts with their final dot, TXT quoted strings joined); SOA, DNSKEY and other types are left out; a disabled record is not read.
+- Writes: `PATCH …/zones/<zone>.` with one record set — `changetype: REPLACE` with the whole set after the change (an add, a removal of one of several values, a time to live), `DELETE` when its last value goes.
+- A set holds one time to live: a record added with another ttl gives it the whole set.
+- A disabled record of a set is sent back as it is: dnsm never enables or drops it.
+- TXT longer than 255 bytes is sent as quoted strings of 255.
+- A refusal is said in PowerDNS's words with its meaning: 401 (the API key is not the server's), 403 (this host is not in `webserver-allow-from`), 404 (the zone is not on the server, or `server_id` is wrong), 422 (a set the server does not take, such as a CNAME beside other data).
+- Published: PowerDNS serves a change from its backend at once; whether its secondaries have it the API does not say (`zone_updated` answers nothing) — `aoex dnsm check zone` asks the name servers.
+- Tested: pdns-auth 5.0 (sqlite3 backend) in podman, scenario `powerdns-api` (zones, import, apply of every managed type, check zone at the server, set ttl, delete, a wrong key refused).
+- Also reachable with `kind: rfc2136` (`dnsupdate=yes`, `allow-dnsupdate-from`, the key's `TSIG-ALLOW-DNSUPDATE` metadata, `allow-axfr-ips` or `TSIG-ALLOW-AXFR`).
 
 ## Route 53 (design)
 
@@ -81,7 +105,36 @@ zones:
 - Requests signed SigV4 by `fndn_prim::sigv4`.
 - Keys: `access_key_id_ref`, `secret_access_key_ref`, `region`; the hosted zone id per zone in `zones:`.
 
-## Infoblox NIOS (design)
+## Infoblox NIOS (WAPI)
 
-- WAPI: `GET zone_auth` (zones of a view), `GET record:<type>` with `zone` and `view` (records), `POST record:<type>` (add), `PUT <_ref>` with `ttl` and `use_ttl` (set-ttl), `DELETE <_ref>` (remove).
-- Keys: `api`, `wapi_version`, `view`, `username_ref`, `password_ref`, `ca_file`.
+```yaml
+providers:
+  grid:
+    kind: infoblox
+    api: 'https://gm.example.net'
+    wapi_version: v2.12
+    view: default
+    username_ref: 'safe://bao/kv/ao/dnsm/grid#user'
+    password_ref: 'safe://bao/kv/ao/dnsm/grid#password'
+    ca_file: /appl/ao/config/dnsm/grid-ca.pem
+zones:
+  corp.example.net: { provider: grid }
+```
+
+| Key | Default | What |
+|---|---|---|
+| `api` | — | the grid master's address without `/wapi` (https; http only on the loopback) |
+| `wapi_version` | `v2.12` | the WAPI version in every path |
+| `view` | `default` | the DNS view the zones lie in |
+| `username_ref` | — | the WAPI user's name, by reference |
+| `password_ref` | — | its password, by reference; both sent as HTTP basic authentication, never in a URL or a message |
+| `ca_file` | — | the appliance's CA (PEM, absolute path), beside the system's roots |
+
+- Zones: `GET zone_auth?view=<view>`; forward zones only (a reverse zone named by its network is left out).
+- Records: `GET record:a`, `record:aaaa`, `record:cname`, `record:txt`, `record:mx`, `record:caa`, `record:srv`, `record:ns`, `record:ptr` with `zone=` and `view=`, paged (`_paging=1`, `_max_results=1000`, `_page_id`); a record's `_ref` is its id.
+- A record that inherits its time to live (`use_ttl: false`) reads with the zone's `soa_default_ttl`.
+- A WAPI version without `record:caa` reads no CAA records.
+- Writes: `POST record:<type>` with `name`, `view`, the type's fields, `ttl` and `use_ttl: true`; `PUT <_ref>` with `ttl` and `use_ttl: true`; `DELETE <_ref>`.
+- The WAPI user's admin group needs API access and read/write permission on the zones.
+- A refusal is said in the WAPI's words (`text`, `code`) with its meaning: 401 (the login), 403 or `Client.Ibap.Auth` (the admin group's permissions), `Client.Ibap.Data.Conflict` (the record is there already, or its name takes none beside it), `Unknown object type` (the WAPI version).
+- Tested: a WAPI stand-in (`specs/test/cli/fixtures/standins/infoblox-wapi.py`), scenario `infoblox-wapi`; not yet run against an appliance (live-unverified).

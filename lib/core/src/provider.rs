@@ -3,7 +3,8 @@
 //! and the catalogue of the kinds dnsm knows, built or designed.
 //!
 //! A provider is made from its configuration entry by the provider crate of
-//! its kind (`dnsm-cloudns`, `dnsm-rfc2136`); a secret it needs is read when
+//! its kind (`dnsm-cloudns`, `dnsm-rfc2136`, `dnsm-powerdns`,
+//! `dnsm-infoblox`); a secret it needs is read when
 //! it is made, never kept beyond the command, never written anywhere.
 
 use serde::Serialize;
@@ -69,10 +70,10 @@ pub const KINDS: &[Kind] = &[
     },
     Kind {
         kind: "powerdns",
-        state: "design",
+        state: "built",
         title: "PowerDNS Authoritative HTTP API",
-        how: "GET /api/v1/servers/<server>/zones[/<zone>] for the record sets, PATCH with changetype REPLACE | DELETE per set; X-API-Key by reference (rfc2136 already reaches PowerDNS with dnsupdate=yes)",
-        keys: "api, server_id, api_key_ref",
+        how: "GET /api/v1/servers/<server_id>/zones[/<zone>.] for the zones and their record sets, PATCH with changetype REPLACE (the whole set after the change) | DELETE per set; X-API-Key by reference; tested against pdns-auth 5.0 in a container",
+        keys: "api, server_id (localhost), api_key_ref",
     },
     Kind {
         kind: "route53",
@@ -83,10 +84,10 @@ pub const KINDS: &[Kind] = &[
     },
     Kind {
         kind: "infoblox",
-        state: "design",
+        state: "built",
         title: "Infoblox NIOS (WAPI)",
-        how: "WAPI GET record:a | record:cname | … per zone and view, POST to add, PUT to change ttl, DELETE by _ref; basic auth by reference over https",
-        keys: "api, wapi_version, view, username_ref, password_ref, ca_file",
+        how: "WAPI GET zone_auth and record:a | record:aaaa | record:cname | record:txt | record:mx | record:caa | record:srv | record:ns | record:ptr per zone and view (paged), POST to add, PUT ttl with use_ttl, DELETE by _ref; basic auth by reference over https (the appliance's CA in ca_file); tested against a WAPI stand-in, not yet against an appliance",
+        keys: "api, wapi_version (v2.12), view (default), username_ref, password_ref, ca_file",
     },
     Kind {
         kind: "bind",
@@ -192,8 +193,10 @@ mod tests {
     #[test]
     fn the_catalogue_names_built_and_designed_kinds() {
         assert_eq!(kind("cloudns").unwrap().state, "live");
-        assert_eq!(kind("rfc2136").unwrap().state, "built");
-        for k in ["powerdns", "route53", "infoblox"] {
+        for k in ["rfc2136", "powerdns", "infoblox"] {
+            assert_eq!(kind(k).unwrap().state, "built", "{k}");
+        }
+        for k in ["route53"] {
             assert_eq!(kind(k).unwrap().state, "design", "{k}");
             let e = Designed(kind(k).unwrap()).list_zones().unwrap_err();
             assert!(e.contains("is a design, not built yet"), "{e}");

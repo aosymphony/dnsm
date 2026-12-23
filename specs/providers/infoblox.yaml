@@ -1,13 +1,20 @@
 # dnsm's manifest part for this provider (ao-ao/docs/md/provider-concept.md
-# §2.3): a DESIGN — no code yet. Checked by `aoex prvd check`.
+# §2.3): what dnsm does with the outside system for ITS purpose (a zone's
+# records on an Infoblox NIOS grid, through its WAPI).
+# Checked by `aoex prvd check`. `version` is this PART's own version; `state`
+# is the maturity of the code — live = proven against the product, partial =
+# built and proven against a stand-in or by unit tests only, stub = code not
+# wired, planned = declared, no code.
 provider: infoblox
 title: Infoblox NIOS
 vendor: Infoblox Inc.
 what: "the Infoblox DDI appliance (NIOS) — the enterprise's authoritative zones in DNS views, reached through its WAPI"
 class: dns-ipam
 subclass: dns
-version: 0.0.1
-state: planned
+version: 0.1.0
+supports:
+  - "WAPI v2.12 (stand-in; no appliance run yet)"
+state: partial
 licence: MPL-2.0
 docs: [docs/md/providers.md]
 delivery:
@@ -18,5 +25,5 @@ contributes:
     load: builtin
     crate: dnsm-infoblox
     operations: [list-zones, list-records, add, remove, set-ttl]
-    state: planned
-    note: "DESIGN (docs/md/providers.md § Infoblox): WAPI GET zone_auth (list zones, per view), GET record:a, record:aaaa, record:cname, record:txt, record:mx, record:srv, record:caa, record:ns, record:ptr with zone and view (list records), POST record:<type> (add), PUT <_ref> with ttl and use_ttl (set-ttl), DELETE <_ref> (remove); basic auth username_ref and password_ref by reference over https with the appliance's CA (ca_file)"
+    state: partial
+    note: "lib/infoblox/src/lib.rs: WAPI GET zone_auth?view= (forward zones of the view), GET record:a, record:aaaa, record:cname, record:txt, record:mx, record:caa (none on a WAPI without it), record:srv, record:ns, record:ptr with zone= and view= (paged, _ref the record's id; use_ttl false = the zone's soa_default_ttl), POST record:<type> with ttl and use_ttl true (add), PUT <_ref> with ttl and use_ttl true (set-ttl), DELETE <_ref> (remove); basic auth username_ref and password_ref by reference over https with the system's roots and the appliance's CA (ca_file); 401, 403/Client.Ibap.Auth, Client.Ibap.Data.Conflict, Unknown object type said with their meaning, never the login. Proven against a WAPI stand-in (standins/infoblox-wapi.py, scenario infoblox-wapi) and unit tests only. NOT PROVEN: a NIOS appliance or vNIOS (needs a licence or trial: USER), extensible attributes, several views per provider"

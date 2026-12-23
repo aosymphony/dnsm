@@ -1,0 +1,96 @@
+# AO workflow — scenario: powerdns-api
+#
+# THE POWERDNS PROVIDER AGAINST A REAL SERVER: pdns-auth 5.0 (sqlite3
+# backend) in a container of this run, its HTTP API and its name server on
+# the loopback, the zone dnsm.test created by pdnsutil. dnsm lists the kind
+# (built) and the server's zones, reads the zone's record sets, imports it,
+# and applies a desired state of every managed type — A, AAAA, CNAME, TXT
+# longer than one string, MX, SRV, CAA, PTR — as PATCHes of whole sets
+# (REPLACE); PowerDNS serves them (check zone asks it, all sets answered), a
+# plan after says nothing to change; a time to live is set (the set sent
+# again), a record removed (DELETE of its set); a wrong API key is refused
+# with its meaning and changes nothing; no key is in any output.
+# A LIVE scenario: where podman or the image is absent it says so and SKIPs (77).
+name: powerdns-api
+description: |-
+  Scenario: dnsm against a real PowerDNS Authoritative 5.0 in podman through the powerdns provider (HTTP API) — list providers (powerdns built), list zones, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as PATCH REPLACE, check zone at PowerDNS all answered, plan clean, set ttl, delete record, a wrong API key refused (401, its meaning) unchanged, no key in any output.
+runner: shell
+kinds: [cli, integration]
+audience: live
+needs:
+  - "podman"
+  - "podman image docker.io/powerdns/pdns-auth-50 (podman pull; not pulled by the scenario)"
+  - "python3"
+variables:
+  WORK: ''   # the scratch for captures. Required.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+tier: journey
+tasks:
+- name: a-powerdns-of-this-run
+  command: >-
+    F="${REPO}/specs/example/fixtures";
+    bash "$F/pdns.sh" available || { echo "powerdns-api: podman or the image docker.io/powerdns/pdns-auth-50 is not here — SKIP"; exit 77; };
+    set -e; mkdir -p "${WORK}" "${HOME}" "${AO_HOME}/config/dnsm" "${AO_HOME}/config/secrets/dnsm"; chmod 700 "${AO_HOME}/config/secrets/dnsm";
+    bash "$F/pdns.sh" start "${WORK}/pdns" dnsm.test; api="$(cat "${WORK}/pdns/api-port")";
+    ( umask 077; cp "${WORK}/pdns/api-key" "${AO_HOME}/config/secrets/dnsm/pdns-api-key" );
+    printf '%s\n' 'providers:' '  lab-pdns:' '    kind: powerdns' "    api: 'http://127.0.0.1:$api'" '    server_id: localhost' "    api_key_ref: 'file:${AO_HOME}/config/secrets/dnsm/pdns-api-key'" 'zones:' '  dnsm.test: { provider: lab-pdns, production: false }' > "${AO_HOME}/config/dnsm/dnsm.yaml";
+    aoex dnsm list providers > "${WORK}/prov.txt"; cat "${WORK}/prov.txt"; grep -q '^powerdns  *built ' "${WORK}/prov.txt";
+    aoex dnsm list zones > "${WORK}/zones.txt"; cat "${WORK}/zones.txt"; grep -q '^dnsm.test  *lab-pdns  *powerdns ' "${WORK}/zones.txt";
+    aoex dnsm list records --zone dnsm.test > "${WORK}/r0.txt"; cat "${WORK}/r0.txt"; grep -q '^@  *300  *NS  *ns.dnsm.test' "${WORK}/r0.txt"; grep -q '^ns  *300  *A  *127.0.0.1' "${WORK}/r0.txt"; ! grep -q SOA "${WORK}/r0.txt"
+- name: import-and-apply-every-type
+  depends_on: [a-powerdns-of-this-run]
+  command: >-
+    set -e; port="$(cat "${WORK}/pdns/dns-port")"; f="${AO_HOME}/config/dnsm/zones/dnsm.test.yaml";
+    aoex dnsm import zone --zone dnsm.test --from provider 2> "${WORK}/imp.err"; cat "${WORK}/imp.err"; grep -q 'imported dnsm.test: 2 record(s) from the provider lab-pdns' "${WORK}/imp.err";
+    long="$(python3 -c 'print("k=" + "x" * 300)')"; grep -q '^- name:' "$f";
+    printf '%s\n' '- { name: www, type: A, values: [192.0.2.1, 192.0.2.2], ttl: 60 }' '- { name: www, type: AAAA, value: "2001:db8::1" }' '- { name: wiki, type: CNAME, value: www.dnsm.test }'
+    "- { name: txt, type: TXT, value: '$long' }" "- { name: '@', type: MX, value: '10 mail.dnsm.test' }" "- { name: _sip._tcp, type: SRV, value: '10 5 5060 sip.dnsm.test' }"
+    "- { name: '@', type: CAA, value: '0 issue \"letsencrypt.org\"' }" '- { name: 1.2, type: PTR, value: www.dnsm.test }' '- { name: mail, type: A, value: 192.0.2.25 }' '- { name: sip, type: AAAA, value: "2001:db8::5" }' >> "$f";
+    aoex dnsm plan zone --zone dnsm.test 2> "${WORK}/plan.err" > /dev/null; grep -q 'plan dnsm.test: 11 change(s), 2 unchanged' "${WORK}/plan.err";
+    aoex dnsm apply zone --zone dnsm.test --dry-run false 2> "${WORK}/ap.err"; cat "${WORK}/ap.err";
+    grep -q '^DNSM1010I apply zone dnsm.test: 11 of 11 change(s) made at lab-pdns' "${WORK}/ap.err"; ! grep -q DNSM1011W "${WORK}/ap.err" || exit 1;
+    aoex dnsm plan zone --zone dnsm.test 2> "${WORK}/again.err" > /dev/null; grep -q 'plan dnsm.test: 0 change(s), 13 unchanged' "${WORK}/again.err";
+    aoex dnsm check zone --zone dnsm.test --nameservers "127.0.0.1:$port" > "${WORK}/cz.txt" 2> "${WORK}/cz.err"; cat "${WORK}/cz.txt"; ! grep -q DNSM1013W "${WORK}/cz.err" || exit 1;
+    test "$(grep -c '  1/1$' "${WORK}/cz.txt")" -eq 12;
+    bash "${REPO}/specs/example/fixtures/pdns.sh" util "${WORK}/pdns" zone list dnsm.test > "${WORK}/pdnsutil.txt" 2>&1 || bash "${REPO}/specs/example/fixtures/pdns.sh" util "${WORK}/pdns" list-zone dnsm.test > "${WORK}/pdnsutil.txt";
+    grep -q 'txt.dnsm.test.*TXT.*"k=x' "${WORK}/pdnsutil.txt"; grep -q 'CAA.*0 issue "letsencrypt.org"' "${WORK}/pdnsutil.txt"
+- name: ttl-and-remove
+  depends_on: [import-and-apply-every-type]
+  command: >-
+    set -e; port="$(cat "${WORK}/pdns/dns-port")";
+    aoex dnsm set ttl --zone dnsm.test --name www --type A --ttl 600 --dry-run false 2> "${WORK}/ttl.err"; cat "${WORK}/ttl.err"; test "$(grep -c '^DNSM1008I applied: set-ttl www A ' "${WORK}/ttl.err")" -eq 2;
+    out=$(aoex dnsm list records --zone dnsm.test --name www --type A); test "$(grep -c '^www  *600  *A ' <<<"$out")" -eq 2;
+    aoex dnsm delete record --zone dnsm.test --name wiki --type CNAME --dry-run false 2> /dev/null;
+    out=$(aoex dnsm list records --zone dnsm.test); ! grep -q '^wiki ' <<<"$out" || exit 1;
+    rc=0; aoex dnsm check record --zone dnsm.test --name wiki --type CNAME --value www.dnsm.test --nameservers "127.0.0.1:$port" > /dev/null 2>&1 || rc=$?; test "$rc" -eq 1;
+    aoex dnsm plan zone --zone dnsm.test 2> "${WORK}/p1.err" > /dev/null; cat "${WORK}/p1.err"; grep -q 'plan dnsm.test: 3 change(s)' "${WORK}/p1.err"
+- name: a-wrong-api-key
+  depends_on: [ttl-and-remove]
+  command: >-
+    set -e; S="${AO_HOME}/config/secrets/dnsm";
+    cp -p "$S/pdns-api-key" "$S/pdns.kept"; ( umask 077; echo not-the-key-of-the-server > "$S/pdns-api-key" );
+    rc=0; aoex dnsm list records --zone dnsm.test > /dev/null 2> "${WORK}/badkey.err" || rc=$?; cat "${WORK}/badkey.err"; test "$rc" -eq 3;
+    grep -q "HTTP 401 Unauthorized — the API key is not the server's" "${WORK}/badkey.err";
+    rc=0; aoex dnsm create record --zone dnsm.test --name x --type A --value 192.0.2.9 --dry-run false > /dev/null 2> "${WORK}/badkey2.err" || rc=$?; test "$rc" -eq 3;
+    cp -p "$S/pdns.kept" "$S/pdns-api-key";
+    out=$(aoex dnsm list records --zone dnsm.test); ! grep -q '^x ' <<<"$out" || exit 1;
+    ! grep -rqF "$(cat "$S/pdns-api-key")" "${WORK}"/*.err "${WORK}"/*.txt "${AO_DATA}" || exit 1;
+    ! grep -rqF not-the-key-of-the-server "${WORK}"/*.err "${WORK}"/*.txt "${AO_DATA}"
+- name: stop-the-server
+  depends_on: [a-wrong-api-key]
+  command: >-
+    bash "${REPO}/specs/example/fixtures/pdns.sh" stop "${WORK}/pdns"
+edges:
+- from: a-powerdns-of-this-run
+  to: import-and-apply-every-type
+- from: import-and-apply-every-type
+  to: ttl-and-remove
+- from: ttl-and-remove
+  to: a-wrong-api-key
+- from: a-wrong-api-key
+  to: stop-the-server
