@@ -83,6 +83,7 @@ dependencies = [
  "clap",
  "clap_mangen",
  "command-spec",
+ "dnsm-cloud",
  "dnsm-cloudns",
  "dnsm-core",
  "dnsm-infoblox",
@@ -413,6 +414,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "dnsm-cloud"
+version = "1.0.0"
+dependencies = [
+ "aws-lc-rs",
+ "base64 0.22.1",
+ "dnsm-core",
+ "fndn-prim",
+ "fndn-tls",
+ "rustls-native-certs",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "tempfile",
+ "ureq",
+ "zeroize",
+]
+
+[[package]]
 name = "dnsm-cloudns"
 version = "1.0.0"
 dependencies = [
@@ -539,6 +558,7 @@ name = "fndn-prim"
 version = "1.0.0"
 source = "git+https://github.com/aosymphony/fndn.git?tag=v1.1.72#3b24281146852f251eb063a786a28125850009ca"
 dependencies = [
+ "hmac",
  "libc",
  "serde",
  "serde_json",

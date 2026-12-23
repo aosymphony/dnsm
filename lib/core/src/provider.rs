@@ -4,7 +4,7 @@
 //!
 //! A provider is made from its configuration entry by the provider crate of
 //! its kind (`dnsm-cloudns`, `dnsm-rfc2136`, `dnsm-powerdns`,
-//! `dnsm-infoblox`); a secret it needs is read when
+//! `dnsm-infoblox`, `dnsm-cloud`); a secret it needs is read when
 //! it is made, never kept beyond the command, never written anywhere.
 
 use serde::Serialize;
@@ -77,10 +77,31 @@ pub const KINDS: &[Kind] = &[
     },
     Kind {
         kind: "route53",
-        state: "design",
+        state: "built",
         title: "Amazon Route 53",
-        how: "ListHostedZones, ListResourceRecordSets, ChangeResourceRecordSets (UPSERT | DELETE per set) signed SigV4 (fndn_prim::sigv4), GetChange for INSYNC as the zone's published answer",
-        keys: "access_key_id_ref, secret_access_key_ref, region, hosted_zone_id",
+        how: "ListHostedZones, ListResourceRecordSets, ChangeResourceRecordSets (UPSERT | DELETE of the whole set) signed SigV4 (fndn_prim::sigv4), GetChange INSYNC as the zone's published answer; alias and routing-policy sets left alone",
+        keys: "access_key_id_ref, secret_access_key_ref, session_token_ref, hosted_zone_id, region, api, retries",
+    },
+    Kind {
+        kind: "azure",
+        state: "built",
+        title: "Azure DNS",
+        how: "Azure Resource Manager (api-version 2018-05-01): dnsZones, recordsets, one record set read, PUT whole or DELETE; a bearer token from Entra ID by client credentials; alias sets left alone",
+        keys: "tenant_id, subscription_id, resource_group, client_id_ref, client_secret_ref, login, api, retries",
+    },
+    Kind {
+        kind: "google",
+        state: "built",
+        title: "Google Cloud DNS",
+        how: "Cloud DNS API v1: managedZones, rrsets, changes (deletions + additions per set), changes.get done as the zone's published answer; a service account's key signs an RS256 JWT for the token, or a token by reference; routing-policy sets left alone",
+        keys: "project, credentials_ref | access_token_ref, managed_zone, token_uri, api, retries",
+    },
+    Kind {
+        kind: "cloudflare",
+        state: "built",
+        title: "Cloudflare",
+        how: "API v4: zones, dns_records list, create, edit (ttl), delete — one record at a time; an API token as bearer; the proxy never turned on or touched",
+        keys: "api_token_ref, zone_id, api, retries",
     },
     Kind {
         kind: "infoblox",
@@ -193,11 +214,12 @@ mod tests {
     #[test]
     fn the_catalogue_names_built_and_designed_kinds() {
         assert_eq!(kind("cloudns").unwrap().state, "live");
-        for k in ["rfc2136", "powerdns", "infoblox"] {
+        for k in ["rfc2136", "powerdns", "infoblox", "route53", "azure", "google", "cloudflare"] {
             assert_eq!(kind(k).unwrap().state, "built", "{k}");
         }
-        assert_eq!(kind("route53").unwrap().state, "design");
-        let e = Designed(kind("route53").unwrap()).list_zones().unwrap_err();
+        // a kind that is only designed answers every call with what it will be
+        static PLANNED: Kind = Kind { kind: "planned", state: "design", title: "", how: "", keys: "" };
+        let e = Designed(&PLANNED).list_zones().unwrap_err();
         assert!(e.contains("is a design, not built yet"), "{e}");
         assert!(kind("nsd").is_none());
     }

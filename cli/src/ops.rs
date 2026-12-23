@@ -83,6 +83,10 @@ pub fn make_provider(cfg: &Config, name: &str, timeout: u64) -> Result<Box<dyn P
         "rfc2136" | "bind" => dnsm_rfc2136::Rfc2136Config::from_options(&e.options).and_then(|c| dnsm_rfc2136::Rfc2136::new(&c, timeout)).map(|p| Box::new(p) as Box<dyn Provider>),
         "powerdns" => dnsm_powerdns::PowerdnsConfig::from_options(&e.options).and_then(|c| dnsm_powerdns::Powerdns::new(&c, timeout)).map(|p| Box::new(p) as Box<dyn Provider>),
         "infoblox" => dnsm_infoblox::InfobloxConfig::from_options(&e.options).and_then(|c| dnsm_infoblox::Infoblox::new(&c, timeout)).map(|p| Box::new(p) as Box<dyn Provider>),
+        "route53" => dnsm_cloud::Route53Config::from_options(&e.options).and_then(|c| dnsm_cloud::Route53::new(&c, timeout)).map(|p| Box::new(p) as Box<dyn Provider>),
+        "azure" => dnsm_cloud::AzureConfig::from_options(&e.options).and_then(|c| dnsm_cloud::Azure::new(&c, timeout)).map(|p| Box::new(p) as Box<dyn Provider>),
+        "google" => dnsm_cloud::GoogleConfig::from_options(&e.options).and_then(|c| dnsm_cloud::Google::new(&c, timeout)).map(|p| Box::new(p) as Box<dyn Provider>),
+        "cloudflare" => dnsm_cloud::CloudflareConfig::from_options(&e.options).and_then(|c| dnsm_cloud::Cloudflare::new(&c, timeout)).map(|p| Box::new(p) as Box<dyn Provider>),
         k => match provider::kind(k) {
             Some(kind) => Ok(Box::new(provider::Designed(kind))),
             None => Err(format!("kind `{k}` is none dnsm knows")),

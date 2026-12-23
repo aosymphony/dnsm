@@ -1,0 +1,27 @@
+# dnsm's manifest part for this provider (ao-ao/docs/md/provider-concept.md
+# §2.3): what dnsm does with the outside system for ITS purpose (a zone's
+# records at a cloud DNS service, kept as desired state).
+# Checked by `aoex prvd check`. `version` is this PART's own version; `state`
+# is the maturity of the code — live = proven against the product, partial =
+# built and proven against a stand-in or by unit tests only, stub = code not
+# wired, planned = declared, no code.
+provider: azure
+title: Azure DNS
+vendor: Microsoft
+what: "the DNS service of Microsoft Azure — zones of record sets in a resource group, reached through Azure Resource Manager with a token from Entra ID; dnsm lists the zones, reads and writes their record sets"
+class: dns-ipam
+subclass: dns
+version: 0.1.0
+state: partial
+licence: MPL-2.0
+docs: [docs/md/providers.md]
+delivery:
+  external: {}
+contributes:
+  - point: dnsm.dns-provider@1
+    name: azure
+    load: builtin
+    crate: dnsm-cloud
+    operations: [list-zones, list-records, add, remove, set-ttl]
+    state: partial
+    note: "lib/cloud/src/azure.rs: a bearer token for https://management.azure.com/.default by client credentials at Entra ID (<login>/<tenant>/oauth2/v2.0/token; client_id_ref, client_secret_ref by reference, struck from every message); api-version 2018-05-01: dnsZones and recordsets (nextLink followed only on the API's own origin), one record set GET, PUT whole, DELETE; ARecords, AAAARecords, CNAMERecord, TXTRecords (strings of 255), MXRecords, caaRecords, SRVRecords, NSRecords, PTRRecords; SOA and alias sets (targetResource) left out; zone-updated cannot say (Azure DNS says nothing of its name servers). PROVEN WHERE: unit tests against a fake Entra ID and Resource Manager on the loopback; the CLI scenario cloud-providers against a stand-in of both. PARTIAL because NOT PROVEN: a run against Azure itself — it needs an Azure subscription and an app registration of the estate (a USER decision)"

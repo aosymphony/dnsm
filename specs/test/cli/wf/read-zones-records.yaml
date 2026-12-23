@@ -10,7 +10,7 @@
 # record that is not there. No call writes: the API's log holds reads only.
 name: read-zones-records
 description: |-
-  Scenario: dnsm list providers | zones | records, show record against a ClouDNS stand-in — the kinds (cloudns live, rfc2136, powerdns, infoblox built, route53 a design), the providers with their references, the zones (production yes/no), the records canonical, filtered by --type/--name, JSON; refusals DNSM1003E, DNSM1026E, DNSM1002E, DNSM1020E; the API log holds reads only.
+  Scenario: dnsm list providers | zones | records, show record against a ClouDNS stand-in — the kinds (cloudns live; rfc2136, powerdns, infoblox, route53, azure, google, cloudflare built), the providers with their references, the zones (production yes/no), the records canonical, filtered by --type/--name, JSON; refusals DNSM1003E, DNSM1026E, DNSM1002E, DNSM1020E; the API log holds reads only.
 runner: shell
 variables:
   WORK: ''   # the scratch for captures. Required.
@@ -31,7 +31,7 @@ tasks:
   depends_on: [start-the-fake-estate]
   command: >-
     set -e;
-    aoex dnsm list providers > "${WORK}/prov.txt"; grep -q '^cloudns  *live ' "${WORK}/prov.txt"; grep -q '^route53  *design ' "${WORK}/prov.txt";
+    aoex dnsm list providers > "${WORK}/prov.txt"; grep -q '^cloudns  *live ' "${WORK}/prov.txt"; grep -q '^route53  *built ' "${WORK}/prov.txt";
     grep -q "sub_auth_user_ref=file:${WORK}/fake/secrets/cloudns-sub-auth-user" "${WORK}/prov.txt"; ! grep -qF 'fake-pa55' "${WORK}/prov.txt" || exit 1;
     test ! -s "${WORK}/fake/api.log";
     aoex dnsm list providers --output json > "${WORK}/prov.json";
