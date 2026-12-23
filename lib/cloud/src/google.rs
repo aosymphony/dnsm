@@ -307,6 +307,9 @@ impl Google {
 
     fn set_of(zone: &str, s: &Value) -> Result<Option<Set>, String> {
         let Ok(t) = RType::parse(s["type"].as_str().unwrap_or("")) else { return Ok(None) };
+        if !crate::TYPES.contains(&t) {
+            return Ok(None);
+        }
         let Some(datas) = s["rrdatas"].as_array() else { return Ok(None) };
         if !s["routingPolicy"].is_null() {
             return Ok(None);
@@ -382,14 +385,17 @@ impl Provider for Google {
     }
 
     fn add(&self, zone: &str, record: &Record) -> Result<Option<String>, String> {
+        crate::writes("google", record.rtype)?;
         sets::add(self, zone, record)
     }
 
     fn remove(&self, zone: &str, record: &Record) -> Result<(), String> {
+        crate::writes("google", record.rtype)?;
         sets::remove(self, zone, record)
     }
 
     fn set_ttl(&self, zone: &str, record: &Record, ttl: u32) -> Result<(), String> {
+        crate::writes("google", record.rtype)?;
         sets::set_ttl(self, zone, record, ttl).map_err(|e| if e.starts_with("no record") { format!("google changes.create: {e}") } else { e })
     }
 

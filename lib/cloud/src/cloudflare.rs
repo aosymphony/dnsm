@@ -119,6 +119,9 @@ pub struct Cloudflare {
 /// does not manage (HTTPS, SVCB, LOC, …).
 pub fn record_of(zone: &str, r: &Value) -> Result<Option<Record>, String> {
     let Ok(t) = RType::parse(r["type"].as_str().unwrap_or("")) else { return Ok(None) };
+    if !crate::TYPES.contains(&t) {
+        return Ok(None);
+    }
     let rname = r["name"].as_str().unwrap_or("");
     let name = name_of(zone, rname)?;
     let content = r["content"].as_str().unwrap_or("");
@@ -295,6 +298,7 @@ impl Provider for Cloudflare {
     }
 
     fn add(&self, zone: &str, record: &Record) -> Result<Option<String>, String> {
+        crate::writes("cloudflare", record.rtype)?;
         self.check_ttl(record.ttl)?;
         let id = self.zone_id(zone)?;
         let v = self.call("create dns_record", "POST", &format!("/zones/{id}/dns_records"), Some(&body_of(zone, record)))?;
@@ -302,12 +306,14 @@ impl Provider for Cloudflare {
     }
 
     fn remove(&self, zone: &str, record: &Record) -> Result<(), String> {
+        crate::writes("cloudflare", record.rtype)?;
         let Some(rid) = self.id_of(zone, record)? else { return Ok(()) };
         let id = self.zone_id(zone)?;
         self.call("delete dns_record", "DELETE", &format!("/zones/{id}/dns_records/{rid}"), None).map(|_| ())
     }
 
     fn set_ttl(&self, zone: &str, record: &Record, ttl: u32) -> Result<(), String> {
+        crate::writes("cloudflare", record.rtype)?;
         self.check_ttl(ttl)?;
         let rid = self.id_of(zone, record)?.ok_or_else(|| format!("cloudflare edit dns_record: no record {} in {zone}", record.line()))?;
         let id = self.zone_id(zone)?;

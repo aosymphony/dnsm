@@ -20,6 +20,7 @@ topic: providers
 
 - A provider of a kind that is only a design (none today) is accepted in dnsm.yaml; every call to it says it is not built yet and how it will work.
 - The four cloud kinds (`route53`, `azure`, `google`, `cloudflare`) are built and tested against local stand-ins of their APIs only (unit tests against fake APIs on the loopback; the CLI scenario `cloud-providers` against `specs/test/cli/fixtures/standins/cloud-apis.py`). They are LIVE-UNVERIFIED: a run against the real service needs a cloud account of the estate — a USER decision.
+- The four cloud kinds read and write the nine common types (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR); HTTPS, SVCB, TLSA, SSHFP, NAPTR, DS and ALIAS are left unmanaged there and a change of one is refused before any call.
 
 ## ClouDNS
 

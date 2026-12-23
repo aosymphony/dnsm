@@ -155,6 +155,9 @@ fn num(v: &Value) -> String {
 pub fn set_of(zone: &str, rs: &Value) -> Result<Option<Set>, String> {
     let ty = rs["type"].as_str().unwrap_or("").rsplit('/').next().unwrap_or("");
     let Ok(t) = RType::parse(ty) else { return Ok(None) };
+    if !crate::TYPES.contains(&t) {
+        return Ok(None);
+    }
     let Some(f) = field(t) else { return Ok(None) };
     let p = &rs["properties"];
     if p["targetResource"]["id"].as_str().is_some_and(|s| !s.is_empty()) {
@@ -391,14 +394,17 @@ impl Provider for Azure {
     }
 
     fn add(&self, zone: &str, record: &Record) -> Result<Option<String>, String> {
+        crate::writes("azure", record.rtype)?;
         sets::add(self, zone, record)
     }
 
     fn remove(&self, zone: &str, record: &Record) -> Result<(), String> {
+        crate::writes("azure", record.rtype)?;
         sets::remove(self, zone, record)
     }
 
     fn set_ttl(&self, zone: &str, record: &Record, ttl: u32) -> Result<(), String> {
+        crate::writes("azure", record.rtype)?;
         sets::set_ttl(self, zone, record, ttl).map_err(|e| if e.starts_with("no record") { format!("azure put recordset: {e}") } else { e })
     }
 }

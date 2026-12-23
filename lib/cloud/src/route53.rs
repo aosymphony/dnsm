@@ -292,6 +292,9 @@ impl Route53 {
                     continue;
                 }
                 let Ok(t) = RType::parse(&s.text_of("Type")) else { continue };
+                if !crate::TYPES.contains(&t) {
+                    continue;
+                }
                 let name = name_of(zone, &s.text_of("Name")).map_err(|e| format!("route53 ListResourceRecordSets: {e}"))?;
                 let ttl = s.text_of("TTL").parse::<u32>().map_err(|_| format!("route53 ListResourceRecordSets: {name} {t}: a TTL that is no number"))?;
                 let mut values = Vec::new();
@@ -367,14 +370,17 @@ impl Provider for Route53 {
     }
 
     fn add(&self, zone: &str, record: &Record) -> Result<Option<String>, String> {
+        crate::writes("route53", record.rtype)?;
         sets::add(self, zone, record)
     }
 
     fn remove(&self, zone: &str, record: &Record) -> Result<(), String> {
+        crate::writes("route53", record.rtype)?;
         sets::remove(self, zone, record)
     }
 
     fn set_ttl(&self, zone: &str, record: &Record, ttl: u32) -> Result<(), String> {
+        crate::writes("route53", record.rtype)?;
         sets::set_ttl(self, zone, record, ttl).map_err(|e| if e.starts_with("no record") { format!("route53 ChangeResourceRecordSets: {e}") } else { e })
     }
 

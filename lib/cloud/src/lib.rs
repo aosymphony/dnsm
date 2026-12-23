@@ -28,6 +28,22 @@
 //! crate says. Records of a type dnsm does not manage (SOA, alias records,
 //! routing-policy sets, …) are left out of `list_records` and never touched.
 
+/// THE TYPES the cloud providers read and write: the nine every provider
+/// has. HTTPS, SVCB, TLSA, SSHFP, NAPTR, DS and ALIAS are left unmanaged
+/// (not listed, not written) until each provider's form of them is built.
+pub const TYPES: [dnsm_core::model::RType; 9] = {
+    use dnsm_core::model::RType::*;
+    [A, Aaaa, Cname, Txt, Mx, Caa, Srv, Ns, Ptr]
+};
+
+/// A record of a type the cloud providers do not write is refused before any call.
+pub fn writes(kind: &str, t: dnsm_core::model::RType) -> Result<(), String> {
+    if TYPES.contains(&t) {
+        return Ok(());
+    }
+    Err(format!("{kind}: {t} records are not written by this provider ({} only)", TYPES.iter().map(|t| t.word()).collect::<Vec<_>>().join(", ")))
+}
+
 pub mod azure;
 pub mod cloudflare;
 pub mod google;
@@ -43,3 +59,20 @@ pub use route53::{Route53, Route53Config};
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod types_tests {
+    use dnsm_core::model::RType;
+
+    // tests: create record
+    #[test]
+    fn the_newer_types_are_refused_before_any_call() {
+        for t in [RType::Https, RType::Svcb, RType::Tlsa, RType::Sshfp, RType::Naptr, RType::Ds, RType::Alias] {
+            let e = crate::writes("route53", t).unwrap_err();
+            assert!(e.starts_with(&format!("route53: {t} records are not written")), "{e}");
+        }
+        for t in crate::TYPES {
+            assert!(crate::writes("azure", t).is_ok(), "{t}");
+        }
+    }
+}
