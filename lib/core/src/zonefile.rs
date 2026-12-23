@@ -111,7 +111,9 @@ fn absolute(name: &str, origin: &str) -> String {
 fn absolute_hosts(t: RType, f: &[String], origin: &str) -> String {
     let abs = |h: &str| if h == "." { ".".to_string() } else { absolute(h, origin) };
     match (t, f) {
-        (RType::Cname | RType::Ns | RType::Ptr, [h]) => abs(h),
+        (RType::Cname | RType::Ns | RType::Ptr | RType::Alias, [h]) => abs(h),
+        (RType::Naptr, [o, p, fl, sv, re, h]) => format!("{o} {p} {fl} {sv} {re} {}", abs(h)),
+        (RType::Svcb | RType::Https, [p, h, rest @ ..]) => [vec![p.clone(), abs(h)], rest.to_vec()].concat().join(" "),
         (RType::Mx, [p, h]) => format!("{p} {}", abs(h)),
         (RType::Srv, [a, b, c, h]) => format!("{a} {b} {c} {}", abs(h)),
         (RType::Txt, _) => f.iter().map(|s| s.trim_matches('"')).collect::<Vec<_>>().join(""),
@@ -205,7 +207,18 @@ pub fn write(zone: &str, records: &[Record]) -> String {
     for r in records {
         let dot = |h: &str| if h == "." { ".".to_string() } else { format!("{h}.") };
         let value = match r.rtype {
-            RType::Cname | RType::Ns | RType::Ptr => dot(&r.value),
+            RType::Cname | RType::Ns | RType::Ptr | RType::Alias => dot(&r.value),
+            RType::Naptr => match r.value.rsplit_once(' ') {
+                Some((head, h)) => format!("{head} {}", dot(h)),
+                None => r.value.clone(),
+            },
+            RType::Svcb | RType::Https => {
+                let mut p: Vec<String> = r.value.splitn(3, ' ').map(String::from).collect();
+                if let Some(h) = p.get_mut(1) {
+                    *h = dot(h);
+                }
+                p.join(" ")
+            }
             RType::Mx | RType::Srv => {
                 let mut p: Vec<String> = r.value.split(' ').map(String::from).collect();
                 if let Some(h) = p.last_mut() {

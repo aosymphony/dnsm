@@ -5,18 +5,22 @@ topic: dns
 
 # DNS management as desired state
 
-*The design of the family dnsm: what it manages, how a zone's records are kept as desired state, the plan and its order, four eyes, the audit, the check against the name servers, and the library cert's dns-01 stands on.*
+*The design of the family dnsm: what it manages, how a zone's records are kept as desired state, the plan and its order, four eyes and the rights per zone, the audit, a zone on several providers and its views, drift, the check against the name servers, DNSSEC, and the library cert's dns-01 stands on.*
 
 ## The objects
 
 | Object | What it is | Where it is |
 |---|---|---|
 | provider | a DNS service a zone lives at, of a kind dnsm speaks (cloudns, rfc2136; designs: powerdns, route53, infoblox) | `providers:` of `$AO_HOME/config/dnsm/dnsm.yaml` |
-| zone | a DNS zone the estate manages (`aomation.net`), at one provider, production or not | `zones:` of dnsm.yaml, the providers' own lists, the desired-state files |
+| zone | a DNS zone the estate manages (`aomation.net`), at its primary provider (and its mirrors and views' providers), production or not | `zones:` of dnsm.yaml, the providers' own lists, the desired-state files |
+| target | one provider a zone's records are written to, and the view it serves (primary, mirror, view) | `provider:`, `mirrors:`, `views:` of the zone in dnsm.yaml |
+| view | the answers one audience gets (split horizon: `internal`, `external`) — the common records and the view's own | `view:` of a record in the desired-state file |
 | record | one name, one type, one value, one time to live | at the provider; desired in the zone's file |
 | record set | the records of one name and one type (`www A`) — what the plan compares | — |
 
-- The types: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR. Other types a provider holds (SOA, ALIAS, web redirects, DNSKEY …) are left out of every list and never touched.
+- The types: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR, HTTPS, SVCB, TLSA, SSHFP, NAPTR, DS, ALIAS. Other types a provider holds (SOA, DNSKEY, RRSIG, web redirects …) are left out of every list and never touched.
+- ALIAS is a provider's type (apex flattening): no wire form, never written by an RFC 2136 update, never asked of a name server (`check zone` leaves it out); it stands alone beside A, AAAA and CNAME.
+- A provider writes the types it knows: the ClouDNS provider the nine and ALIAS (the others at ClouDNS are left and never touched; writing one is refused before any call), the RFC 2136 provider every type but ALIAS.
 - A zone is production unless its file or dnsm.yaml says `production: false`.
 
 ## The canonical form
@@ -32,6 +36,12 @@ Every record is held in one form, whichever provider or file it came from, so th
 | SRV | `<priority> <weight> <port> <target>` |
 | CAA | `<flags> <tag> "<value>"` |
 | TXT | the text, without quotes, any length (the wire splits it into strings of 255) |
+| TLSA | `<usage> <selector> <matching type> <hex>` — the hex lower case, one word |
+| SSHFP | `<algorithm> <fingerprint type> <hex>` |
+| DS | `<key tag> <algorithm> <digest type> <hex>` |
+| NAPTR | `<order> <preference> "<flags>" "<services>" "<regexp>" <replacement>` — the strings quoted (no quote or backslash inside), the replacement a host or `.` |
+| SVCB, HTTPS | `<priority> <target> [<key>=<value> …]` — the target a host or `.`, the parameters in the order of their numbers (mandatory, alpn, no-default-alpn, port, ipv4hint, ech, ipv6hint, key<N>), values unquoted; priority 0 (the alias form) takes none |
+| ALIAS | the target host |
 
 ## The desired state
 
@@ -40,6 +50,7 @@ Every record is held in one form, whichever provider or file it came from, so th
 - A record set the file names is MANAGED: made exactly the file's values and time to live.
 - A set the file does not name is LEFT — removed only with `prune: true`, and then never a name matching `keep` (default `_acme-challenge*`: cert's dns-01 records) nor the zone's own NS set.
 - Checked before anything is planned: a CNAME stands alone at its name and never at the zone itself; the values of one set share one time to live; a value is named once.
+- A record may name a `view:` — held only by the targets serving that view; a record without one is held by every target. The rules above hold per view (the common records and the view's own).
 - `import zone` writes the file from what the provider holds (a plan right after says nothing to change) or from a BIND zone file; a file there already is never overwritten.
 
 ## The plan
@@ -55,6 +66,21 @@ Every record is held in one form, whichever provider or file it came from, so th
 - A change that would leave a CNAME beside other records is a CONFLICT: the plan says it, apply refuses the whole plan.
 - THE DIGEST: 12 hex digits of SHA-256 over the zone and the change lines — the same plan, the same digest; another plan, another.
 
+## A zone on several providers, and its views
+
+- A zone's entry in dnsm.yaml may name `mirrors:` (providers holding the same records as the primary: a second provider, a secondary at another service) and `views:` (a view's name → its provider; split horizon: the internal answers at the internal server); the primary and its mirrors serve the zone's `view:` (default `default`).
+- Each target is planned against its view of the desired state; `plan zone` says each plan (DNSM1004I) and one digest over all of them (DNSM1034I) — one approval covers exactly these changes at exactly these providers.
+- `apply zone` makes them target by target (the primary first), each change an audit line naming its provider; a conflict in any plan refuses them all.
+- `--provider` names one target: that one is planned, applied, listed.
+- `create record`, `delete record` and `set ttl` on a zone with several targets are refused unless `--provider` names one: one record changed at one provider leaves the others behind — the desired-state file and `apply zone` change them all.
+
+## Drift
+
+- `check drift` plans every zone with a desired-state file (every target): a zone whose providers differ from its file has DRIFTED (DNSM1030W, exit 1); nothing is changed.
+- It runs on a schedule as its card: `aoex wfen create schedule --card "check drift" --every 1h`.
+- Drift is told through the notifier (family ntfr, `aoex ntfr send`): the event `dnsm.zone.drift` (warning; the zone as its label, the changes and the digest in the text, one alert per zone by its dedup key) and, the first run the zone holds its file again, `dnsm.zone.drift.resolved`; what was told is kept in `$AO_DATA/dnsm/drift.json`. `--notify false` tells nobody.
+- A zone whose provider cannot be read is said and counted (exit 1), never drift.
+
 ## Applying, under four eyes
 
 - `apply zone`, `create record`, `delete record` and `set ttl` are dry runs unless `--dry-run false`: the dry run prints the changes and the digest, changes nothing, writes no audit.
@@ -62,7 +88,8 @@ Every record is held in one form, whichever provider or file it came from, so th
 - The changes of a zone are of the grade `change` (the zone stays; a plan can be applied back); the plan's digest is named to the account plane, which writes it to its audit.
 - The approval is asked with `aoex usrm request approval --for "aoex dnsm apply-zone --changes <digest>"`, granted by another account holding approve, and given to dnsm with `--changes-approval <id>` (`--approval` is the router's own flag, checked against the whole command line).
 - Without it nothing is changed (DNSM1006E, exit 3) and DNSM1023I says how to ask; an estate without accounts is open (said, DNSM1024W).
-- A zone with `production: false` asks nobody.
+- A zone with `production: false` asks nobody for four eyes.
+- THE RIGHT ON THE ZONE: every change of a zone (production or not) asks the account plane whether the caller holds the `change` permission on the zone's object `ao:dnsm:zone:<zone>` — `aoex usrm check access --account <caller> --permission change --on ao:dnsm:zone:<zone>` — beside the right on the command the router checks. A grant on `ao` or `ao:dnsm` covers every zone; a deny on `ao:dnsm:zone:aomation.net`, or a role granted only on `ao:dnsm:zone:lab.*`, scopes an account to its zones. Refused: DNSM1028E names the object and how an administrator grants it; nothing is sent. The setting `dnsm.zone-rights` off leaves it to the command's right.
 - The changes are made one by one; a change that fails stops the apply there (exit 1) — the made ones stay, each in the audit.
 - Afterwards the zone is planned again; what still differs is said (DNSM1011W).
 
@@ -80,6 +107,14 @@ Every record is held in one form, whichever provider or file it came from, so th
 - `check zone` asks every set of the desired-state file; no provider is spoken to.
 - The servers are the zone's NS records (asked of this host's resolvers), or `--nameservers host[:port],…`.
 - `--wait-for N` asks again after 1 s, 2 s, … up to 10 s apart until all answer it or N seconds have passed; exit 1 names every server that does not answer it.
+
+## DNSSEC
+
+- `check dnssec` asks every authoritative server of the zone its DNSKEY and its SOA with the DO bit (EDNS0), and the parent's servers (`--parent-nameservers`, else the parent zone's NS records) the zone's DS.
+- The key tag is RFC 4034's, the DS digest SHA-1, SHA-256 or SHA-384 over the owner's wire name and the key; a DS of the parent names a key when tag, algorithm and digest agree.
+- The states: `unsigned` (no key, no DS), `unanchored` (signed, no DS at the parent — the DS to publish is said, SHA-256 of each key-signing key), `secure` (every server signs with the same keys, a DS names a key-signing key), `broken` (DS records name no key, or DS without keys — validators refuse the zone), `inconsistent` (servers differ, or one does not sign). Exit 0 secure or unsigned, 1 otherwise.
+- The DS is published at the parent as a record of the parent zone where dnsm manages it (`create record --type DS`, or the parent's desired-state file).
+- Signing itself is the provider's or the server's (BIND's `dnssec-policy`, PowerDNS, the cloud services); dnsm checks the chain and writes the DS.
 
 ## Secrets
 

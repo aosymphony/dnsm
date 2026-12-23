@@ -21,6 +21,7 @@ const RECORDS: &str = r#"{
  "107":{"id":"107","type":"NS","host":"","record":"pns31.cloudns.net","ttl":"3600","status":1},
  "108":{"id":"108","type":"AAAA","host":"ao01","record":"2001:db8::1","ttl":"300","status":1},
  "109":{"id":"109","type":"ALIAS","host":"www","record":"x.example.org","ttl":"300","status":1},
+ "112":{"id":"112","type":"SSHFP","host":"ao01","record":"9f86d081884c7d65","algorithm":"4","fp_type":"2","ttl":"3600","status":1},
  "110":{"id":"110","type":"WR","host":"old","record":"https://example.org","ttl":"300","status":1},
  "111":{"id":"111","type":"MX","host":"nomail","record":"","priority":"0","failover":"0","ttl":"3600","status":1}
 }"#;
@@ -118,6 +119,7 @@ fn every_managed_type_reads_into_its_canonical_record() {
             "ao01 300 AAAA 2001:db8::1",
             "nomail 3600 MX 0 .",
             "wiki 300 CNAME ao01.aomation.net",
+            "www 300 ALIAS x.example.org",
         ]
     );
     assert_eq!(r[0].id.as_deref(), Some("101"));
@@ -261,4 +263,15 @@ fn the_login_is_references_one_kind_and_an_https_api() {
     let y = format!("auth_id_ref: '{}'\nauth_password_ref: '{}'\n", secret(d.path(), "i", "bs29@x"), secret(d.path(), "p2", "x"));
     let e = Cloudns::new(&CloudnsConfig::from_options(&serde_yaml::from_str(&y).unwrap()).unwrap(), 5).err().unwrap();
     assert!(e.contains("is a number") && !e.contains("bs29@x"), "{e}");
+}
+
+// tests: create record
+#[test]
+fn a_type_cloudns_is_not_written_for_is_refused_before_any_call() {
+    let d = tempfile::tempdir().unwrap();
+    let (url, seen) = api(vec![]);
+    let p = provider(d.path(), &url);
+    let r = Record::new("aomation.net", "_443._tcp.www", RType::Tlsa, "3 1 1 0a1b", 3600).unwrap();
+    assert!(p.add("aomation.net", &r).unwrap_err().contains("TLSA records are not written by this provider"));
+    assert!(seen.lock().unwrap().is_empty());
 }

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# A STAND-IN OF THE NOTIFIER (`aoex ntfr send …`) for the CLI scenarios
+# (AO_NOTIFY_BIN names it): every call one line in $NOTIFY_LOG (its arguments);
+# the answer is ntfr's — one channel `log`, delivered.
+set -uo pipefail
+[ -n "${NOTIFY_LOG:-}" ] && printf '%s\n' "$*" >> "$NOTIFY_LOG"
+echo '{"delivered":[{"channel":"log","kind":"file","ok":true,"detail":""}],"ok":true}'

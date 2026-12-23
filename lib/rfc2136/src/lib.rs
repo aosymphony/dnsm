@@ -13,6 +13,14 @@
 //!
 //! The key's secret is named by reference (base64, as `tsig-keygen` writes
 //! it) and read when the provider is made.
+//!
+//! UNSIGNED (`unsigned: true`, no key): updates and the zone transfer are
+//! sent without TSIG — for a server that admits by address only (Windows
+//! DNS with a zone taking nonsecure updates and transfers to listed
+//! servers; a lab BIND with `allow-update { 127.0.0.1; }`). Anyone the
+//! server admits by address can then change the zone: said by `list
+//! providers`, never the default. Windows DNS's own secure updates
+//! (GSS-TSIG, Kerberos) are not spoken.
 
 use std::net::{SocketAddr, ToSocketAddrs};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -35,13 +43,19 @@ fn default_alg() -> String {
 pub struct Rfc2136Config {
     /// The zone's primary, where updates go: `host:port` or `host` (53).
     pub server: String,
-    /// The TSIG key's name, as the server knows it.
+    /// The TSIG key's name, as the server knows it (empty only when unsigned).
+    #[serde(default)]
     pub key_name: String,
     /// `hmac-sha256` (the default), `hmac-sha384` or `hmac-sha512`.
     #[serde(default = "default_alg")]
     pub algorithm: String,
-    /// The reference to the key's secret (base64).
+    /// The reference to the key's secret (base64; empty only when unsigned).
+    #[serde(default)]
     pub secret_ref: String,
+    /// true: no TSIG — updates and transfers admitted by the server by
+    /// address alone (key_name and secret_ref then absent).
+    #[serde(default)]
+    pub unsigned: bool,
     /// The server the zone is transferred from; empty = `server`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub transfer_server: String,
@@ -69,7 +83,13 @@ impl Rfc2136Config {
         if !self.transfer_server.is_empty() {
             check_server("transfer_server", &self.transfer_server)?;
         }
-        wire::name_wire(&self.key_name).ok().filter(|n| n.len() > 1).ok_or_else(|| format!("rfc2136 key_name `{}`: the TSIG key's name", self.key_name))?;
+        if self.unsigned {
+            if !self.key_name.is_empty() || !self.secret_ref.is_empty() {
+                return Err("rfc2136 unsigned: true takes no key_name and no secret_ref — a key is either used or not".into());
+            }
+            return Ok(());
+        }
+        wire::name_wire(&self.key_name).ok().filter(|n| n.len() > 1).ok_or_else(|| format!("rfc2136 key_name `{}`: the TSIG key's name (or unsigned: true)", self.key_name))?;
         TsigAlg::parse(&self.algorithm).map_err(|e| format!("rfc2136 algorithm {e}"))?;
         dnsm_core::secret::check("rfc2136 secret_ref", &self.secret_ref)
     }
@@ -92,7 +112,8 @@ fn now() -> u64 {
 pub struct Rfc2136 {
     server: String,
     transfer: String,
-    key: TsigKey,
+    /// None: unsigned.
+    key: Option<TsigKey>,
     timeout: Duration,
 }
 
@@ -100,14 +121,17 @@ impl Rfc2136 {
     /// The provider, its key read from its reference now.
     pub fn new(cfg: &Rfc2136Config, timeout_secs: u64) -> Result<Self, String> {
         cfg.validate()?;
+        let transfer = if cfg.transfer_server.is_empty() { cfg.server.clone() } else { cfg.transfer_server.clone() };
+        if cfg.unsigned {
+            return Ok(Rfc2136 { server: cfg.server.clone(), transfer, key: None, timeout: Duration::from_secs(timeout_secs) });
+        }
         let text = dnsm_core::secret::read("rfc2136 secret_ref", &cfg.secret_ref, "a TSIG key")?;
         let secret = Zeroizing::new(STANDARD.decode(text.trim()).map_err(|_| format!("rfc2136 secret_ref {}: not base64 (the secret as tsig-keygen writes it)", cfg.secret_ref))?);
         if secret.is_empty() {
             return Err(format!("rfc2136 secret_ref {}: an empty key", cfg.secret_ref));
         }
         let alg = TsigAlg::parse(&cfg.algorithm)?;
-        let transfer = if cfg.transfer_server.is_empty() { cfg.server.clone() } else { cfg.transfer_server.clone() };
-        Ok(Rfc2136 { server: cfg.server.clone(), transfer, key: TsigKey { name: cfg.key_name.clone(), alg, secret }, timeout: Duration::from_secs(timeout_secs) })
+        Ok(Rfc2136 { server: cfg.server.clone(), transfer, key: Some(TsigKey { name: cfg.key_name.clone(), alg, secret }), timeout: Duration::from_secs(timeout_secs) })
     }
 
     /// One signed update of `zone`, its signed answer checked.
@@ -115,7 +139,10 @@ impl Rfc2136 {
         let said = |why: &dyn std::fmt::Display| format!("rfc2136 {what} at {}: {why}", self.server);
         let t = now();
         let mut msg = wire::update_rrs(zone, rrs).map_err(|e| said(&e))?;
-        let mac = wire::tsig_sign(&mut msg, &self.key, t).map_err(|e| said(&e))?;
+        let mac = match &self.key {
+            Some(k) => Some(wire::tsig_sign(&mut msg, k, t).map_err(|e| said(&e))?),
+            None => None,
+        };
         let answer = wire::exchange_tcp(address(&self.server)?, &msg, self.timeout).map_err(|e| said(&e))?;
         let parsed = wire::parse(&answer).map_err(|e| said(&e))?;
         if parsed.id != u16::from_be_bytes([msg[0], msg[1]]) {
@@ -125,7 +152,10 @@ impl Rfc2136 {
             let tsig = wire::tsig_error(&parsed).map(|e| format!(" — the server answers {e}")).unwrap_or_default();
             return Err(said(&format!("{}{tsig}", wire::rcode_word(parsed.rcode))));
         }
-        wire::tsig_verify(&answer, &parsed, &self.key, &mac, t).map_err(|e| said(&e))
+        match (&self.key, mac) {
+            (Some(k), Some(mac)) => wire::tsig_verify(&answer, &parsed, k, &mac, t).map_err(|e| said(&e)),
+            _ => Ok(()),
+        }
     }
 
     fn rr(&self, zone: &str, r: &Record, ttl: u32, change: Change) -> Result<Rr, String> {
@@ -143,7 +173,7 @@ impl Provider for Rfc2136 {
     }
 
     fn list_records(&self, zone: &str) -> Result<Vec<Record>, String> {
-        let all = wire::axfr(address(&self.transfer)?, zone, Some(&self.key), now(), self.timeout).map_err(|e| format!("rfc2136 {e}"))?;
+        let all = wire::axfr(address(&self.transfer)?, zone, self.key.as_ref(), now(), self.timeout).map_err(|e| format!("rfc2136 {e}"))?;
         let mut out = Vec::new();
         for r in all {
             let Some(t) = RType::of_code(r.rtype) else { continue };
@@ -185,12 +215,16 @@ mod tests {
         let ok = "server: ns1.example.net\nkey_name: ao-dnsm\nsecret_ref: 'file:/appl/ao/config/secrets/dnsm/tsig-ao-dnsm'\n";
         let c = Rfc2136Config::from_options(&serde_yaml::from_str(ok).unwrap()).unwrap();
         assert_eq!(c.algorithm, "hmac-sha256");
+        let u = Rfc2136Config::from_options(&serde_yaml::from_str("server: 192.0.2.53\nunsigned: true\n").unwrap()).unwrap();
+        assert!(u.unsigned && Rfc2136::new(&u, 2).unwrap().key.is_none());
+        assert!(Rfc2136Config::from_options(&serde_yaml::from_str("server: 192.0.2.53\n").unwrap()).unwrap_err().contains("or unsigned: true"));
         for (what, y) in [
             ("a secret written in", ok.replace("'file:/appl/ao/config/secrets/dnsm/tsig-ao-dnsm'", "c2VjcmV0")),
             ("hmac-md5", format!("{ok}algorithm: hmac-md5\n")),
             ("no key name", ok.replace("ao-dnsm\n", "''\n")),
             ("a server with a path", ok.replace("ns1.example.net", "ns1.example.net/x")),
             ("an unknown key", format!("{ok}secret: c2VjcmV0\n")),
+            ("unsigned with a key", format!("{ok}unsigned: true\n")),
         ] {
             let r = Rfc2136Config::from_options(&serde_yaml::from_str(&y).unwrap());
             assert!(r.is_err(), "{what} must be refused");

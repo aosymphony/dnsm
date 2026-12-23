@@ -38,6 +38,7 @@ providers:
 - A sub-user reaches only the zones delegated to it, from the addresses on its IP whitelist; a refusal says which of these it is (the login, the whitelist, the delegation, the rate limit).
 - The time to live is one of 60, 300, 900, 1800, 3600, 21600, 43200, 86400, 172800, 259200, 604800, 1209600, 2592000 — another is refused before any call.
 - MX carries `priority`, SRV `priority`, `weight`, `port`, CAA `caa_flag`, `caa_type`, `caa_value`; an empty MX or SRV host is the root (`0 .`, the null MX).
+- The types written: the nine and ALIAS (the apex flattening ClouDNS offers); its TLSA, SSHFP, NAPTR, DS, SVCB and HTTPS records are left out of every list and never touched, and writing one is refused before any call.
 - `is-updated` is the provider's word that the zone is published on all ClouDNS name servers.
 - The estate's login is the sub-user of cert's dns-01 (`sub-auth-user`), whitelisted for the nodes' addresses.
 
@@ -61,12 +62,15 @@ zones:
 | `algorithm` | `hmac-sha256` | `hmac-sha256`, `hmac-sha384` or `hmac-sha512` |
 | `secret_ref` | — | the key's secret (base64, as `tsig-keygen` writes it), by reference |
 | `transfer_server` | `server` | the server the zone is transferred from |
+| `unsigned` | false | true: no TSIG (no `key_name`, no `secret_ref`) — updates and transfers admitted by the server by address alone |
 
 - The server must let the key update the zone and transfer it — BIND: `update-policy { grant ao-dnsm zonesub ANY; }; allow-transfer { key ao-dnsm; };`.
 - Every message of a transfer is verified (the first over the request's MAC, the later ones over the prior MAC, the last one signed); an update's answer counts only with the key's signature.
 - A refusal is said in the server's code: REFUSED, NOTAUTH, BADSIG (the secret differs), BADKEY (the key is unknown), BADTIME.
 - A set-ttl is one update that deletes and adds the record: the server applies both or neither.
 - BIND refuses an MX or SRV that points at an in-zone name without an address: the plan adds addresses first.
+- Every type but ALIAS is written (HTTPS, SVCB, TLSA, SSHFP, NAPTR and DS in their wire forms, tested against BIND 9.20).
+- WINDOWS DNS: its secure updates are GSS-TSIG (Kerberos), which dnsm does not speak; a lab zone set to take nonsecure updates and to transfer to the dnsm host is reached with `unsigned: true` — anyone the server admits by address can then change the zone, so never a production zone. The recorded run is the scenario `rfc2136-windows-dns` (it needs a Windows Server lab host).
 
 ## PowerDNS (design)
 

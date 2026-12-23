@@ -56,3 +56,21 @@ settings:
       changes=<digest> --grade change --plan-digest <digest> --four-eyes true`): the fleet's dispatcher. A test names a
       stand-in here; an estate leaves it.
     applies: [next-command]
+  - key: dnsm.zone-rights
+    group: security
+    scope: estate
+    store: env-file
+    file: config/dnsm/dnsm.env
+    env: AO_DNSM_ZONE_RIGHTS
+    label: rights per zone
+    type: string
+    default: 'on'
+    help: >-
+      on: every change of a zone (apply zone, create record, delete record,
+      set ttl) asks the account plane whether the caller holds the change
+      permission on the zone's object ao:dnsm:zone:<zone>
+      (`<four-eyes program> usrm check access --account <caller> --permission
+      change --on ao:dnsm:zone:<zone>`), beside the right on the command; a
+      grant on ao or ao:dnsm covers every zone, a deny or a narrower grant
+      scopes it. off: the right on the command alone decides.
+    applies: [next-command]

@@ -91,6 +91,27 @@ messages:
   1027:
     severity: I
     text: "the audit {file}: {count} line(s), the chain whole"
+  1028:
+    severity: E
+    text: "the zone's right: {account} may not change the zone {zone} ({object}) — {reason}; an administrator grants it: aoex usrm grant {account} --account-role <role> --on {object}"
+  1029:
+    severity: I
+    text: "the zone's right: {via}"
+  1030:
+    severity: W
+    text: "drift: {zone} at {provider} differs from its desired state — {changes} change(s), {conflicts} conflict(s), digest {digest}"
+  1031:
+    severity: I
+    text: "notify: {line}"
+  1032:
+    severity: I
+    text: "check drift: {count} zone(s) planned, {drifted} drifted, {unread} not read"
+  1033:
+    severity: I
+    text: "dnssec {zone}: {state} — {says}"
+  1034:
+    severity: I
+    text: "plan {zone}: {targets} target(s), {changes} change(s) in all — digest {digest}"
 
   # ── the shared policy command (ao-clap policy-lib; block 8000-8099 in
   # every family) ─────────────────────────────────────────────────

@@ -1,0 +1,88 @@
+# AO workflow — scenario: multi-provider-views-drift
+#
+# ONE ZONE ON THREE PROVIDERS, TWO VIEWS, AND ITS DRIFT TOLD: three ClouDNS
+# stand-ins (a, b, c); the zone lab.example.net has the primary a, the
+# mirror b (both serve the view external) and the view internal at c. Its
+# desired-state file names a common record and one record per view. plan
+# zone plans each target against its view (DNSM1004I per target, DNSM1034I
+# the digest over all); apply zone makes each provider hold its view —
+# a and b the external answer, c the internal one, audit lines naming the
+# provider; a plan after says nothing to change anywhere. A record a
+# person changed at the mirror is DRIFT: check drift says it (DNSM1030W,
+# exit 1) and sends dnsm.zone.drift to the notifier (a stand-in) with the
+# zone as its label and the change naming the mirror; check drift
+# --notify false tells nobody; once applied again, check drift sends
+# dnsm.zone.drift.resolved once and is clean (exit 0).
+name: multi-provider-views-drift
+description: |-
+  Scenario: dnsm one zone on three ClouDNS stand-ins (primary, mirror, a view's provider) — plan zone per target with one digest (DNSM1034I), apply zone writes each provider its view, plan clean after; check drift finds a change made at the mirror (DNSM1030W, exit 1), notifies dnsm.zone.drift through the ntfr stand-in, --notify false tells nobody, and after apply sends dnsm.zone.drift.resolved once.
+runner: shell
+variables:
+  WORK: ''   # the scratch for captures. Required.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_USER: dnsm-tester
+    ZONE_RIGHTS_LOG: $CASE_TMP/work/zone-rights.log
+    NOTIFY_LOG: $CASE_TMP/work/notify.log
+tier: single-fake
+audience: quick
+kinds: [cli, integration]
+tasks:
+- name: three-providers-one-zone
+  command: >-
+    set -e; mkdir -p "${WORK}" "${HOME}"; F="${REPO}/specs/test/cli/fixtures";
+    for x in a b c; do bash "$F/fake-estate.sh" start "${WORK}/fake-$x" > /dev/null; done;
+    { echo 'providers:'; for x in a b c; do d="${WORK}/fake-$x";
+      printf '%s\n' "  $x:" '    kind: cloudns' "    sub_auth_user_ref: 'file:$d/secrets/cloudns-sub-auth-user'" "    auth_password_ref: 'file:$d/secrets/cloudns-auth-password'" "    api: 'http://127.0.0.1:$(cat "$d/api-port")'" '    min_interval_ms: 50'; done;
+      printf '%s\n' 'zones:' '  lab.example.net: { provider: a, production: false, mirrors: [b], view: external, views: { internal: c } }'; } > "${AO_HOME}/config/dnsm/dnsm.yaml";
+    printf '%s\n' "AO_DNSM_FOUR_EYES_AOEX=$F/standins/aoex-four-eyes" > "${AO_HOME}/config/dnsm/dnsm.env";
+    mkdir -p "${AO_HOME}/config/dnsm/zones";
+    printf '%s\n' 'zone: lab.example.net' 'ttl: 300' 'records:' '  - { name: www, type: A, value: 192.0.2.10 }' '  - { name: app, type: A, value: 198.51.100.7, view: external }' '  - { name: app, type: A, value: 10.0.0.7, view: internal }' > "${AO_HOME}/config/dnsm/zones/lab.example.net.yaml"
+- name: plan-and-apply-every-target
+  depends_on: [three-providers-one-zone]
+  command: >-
+    set -e; export AO_NOTIFY_BIN="${REPO}/specs/test/cli/fixtures/standins/ntfr-send";
+    aoex dnsm plan zone --zone lab.example.net --output json > "${WORK}/plan.json" 2> "${WORK}/plan.err"; cat "${WORK}/plan.err";
+    test "$(grep -c '^DNSM1004I plan lab.example.net at [abc] (view [a-z]*): 2 change(s)' "${WORK}/plan.err")" -eq 3;
+    grep -q '^DNSM1034I plan lab.example.net: 3 target(s), 6 change(s) in all — digest [0-9a-f]\{12\}$' "${WORK}/plan.err";
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); t={x["provider"]: (x["view"], x["role"], [c["line"] for c in x["changes"]]) for x in d["targets"]};
+    assert t["a"] == ("external", "primary", ["add app 300 A 198.51.100.7", "add www 300 A 192.0.2.10"]), t["a"];
+    assert t["b"] == ("external", "mirror", t["a"][2]), t["b"]; assert t["c"] == ("internal", "view", ["add app 300 A 10.0.0.7", "add www 300 A 192.0.2.10"]), t["c"]' "${WORK}/plan.json";
+    aoex dnsm apply zone --zone lab.example.net --dry-run false 2> "${WORK}/ap.err"; cat "${WORK}/ap.err";
+    for x in a b c; do grep -q "^DNSM1010I apply zone lab.example.net: 2 of 2 change(s) made at $x" "${WORK}/ap.err"; done;
+    test "$(aoex dnsm list records --zone lab.example.net --provider c --name app | awk '$3 == "A" {print $4}')" = 10.0.0.7;
+    test "$(aoex dnsm list records --zone lab.example.net --provider b --name app | awk '$3 == "A" {print $4}')" = 198.51.100.7;
+    aoex dnsm plan zone --zone lab.example.net 2> "${WORK}/again.err" > /dev/null; grep -q '^DNSM1034I plan lab.example.net: 3 target(s), 0 change(s) in all — digest -$' "${WORK}/again.err";
+    rc=0; aoex dnsm create record --zone lab.example.net --name x --type A --value 192.0.2.1 --dry-run false 2> "${WORK}/one.err" || rc=$?; test "$rc" -eq 3; grep -q 'is held by 3 providers (a, b, c)' "${WORK}/one.err";
+    aoex dnsm list audit --zone lab.example.net --output json > "${WORK}/audit.json" 2> /dev/null;
+    python3 -c 'import json,sys; e=json.load(open(sys.argv[1]))["entries"]; assert sorted(x["provider"] for x in e) == ["a", "a", "b", "b", "c", "c"], e' "${WORK}/audit.json"
+- name: drift-at-the-mirror-told-and-resolved
+  depends_on: [plan-and-apply-every-target]
+  command: >-
+    set -e; export AO_NOTIFY_BIN="${REPO}/specs/test/cli/fixtures/standins/ntfr-send";
+    python3 -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); z=s["zones"]["lab.example.net"];
+    [r.update(record="198.51.100.99") for r in z.values() if r.get("host") == "app"]; json.dump(s, open(p, "w"))' "${WORK}/fake-b/state.json";
+    rc=0; aoex dnsm check drift --notify false > /dev/null 2> "${WORK}/d0.err" || rc=$?; test "$rc" -eq 1; test ! -e "${WORK}/notify.log";
+    rc=0; aoex dnsm check drift --output json > "${WORK}/d1.json" 2> "${WORK}/d1.err" || rc=$?; cat "${WORK}/d1.err"; test "$rc" -eq 1;
+    grep -q '^DNSM1030W drift: lab.example.net at b differs from its desired state — 2 change(s), 0 conflict(s), digest [0-9a-f]\{12\}$' "${WORK}/d1.err";
+    grep -q '^DNSM1032I check drift: 1 zone(s) planned, 1 drifted, 0 not read$' "${WORK}/d1.err";
+    grep -q -- '--event dnsm.zone.drift --title' "${WORK}/notify.log"; grep -q -- '--label zone=lab.example.net' "${WORK}/notify.log"; grep -qF 'b: remove app 300 A 198.51.100.99' "${WORK}/notify.log";
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); z=d["zones"][0]; assert z["drift"] and z["notified"] == "dnsm.zone.drift" and "b: add app 300 A 198.51.100.7" in z["lines"], z' "${WORK}/d1.json";
+    aoex dnsm apply zone --zone lab.example.net --dry-run false 2> /dev/null; : > "${WORK}/notify.log";
+    aoex dnsm check drift 2> "${WORK}/d2.err" > /dev/null; grep -q -- '--event dnsm.zone.drift.resolved' "${WORK}/notify.log"; test "$(wc -l < "${WORK}/notify.log")" -eq 1;
+    : > "${WORK}/notify.log"; aoex dnsm check drift 2> /dev/null > /dev/null; test ! -s "${WORK}/notify.log"
+- name: stop-the-stand-ins
+  depends_on: [drift-at-the-mirror-told-and-resolved]
+  command: >-
+    for x in a b c; do bash "${REPO}/specs/test/cli/fixtures/fake-estate.sh" stop "${WORK}/fake-$x"; done
+edges:
+- from: three-providers-one-zone
+  to: plan-and-apply-every-target
+- from: plan-and-apply-every-target
+  to: drift-at-the-mirror-told-and-resolved
+- from: drift-at-the-mirror-told-and-resolved
+  to: stop-the-stand-ins

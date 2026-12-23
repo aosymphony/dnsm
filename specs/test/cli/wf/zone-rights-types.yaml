@@ -1,0 +1,96 @@
+# AO workflow — scenario: zone-rights-types
+#
+# THE RIGHT ON THE ZONE, AND THE TYPES BEYOND THE NINE: every change of a
+# zone asks the account plane whether the caller holds the change
+# permission on the zone's object ao:dnsm:zone:<zone> (`usrm check access`,
+# a stand-in here) — allowed: made, the answer named (DNSM1029I); refused
+# (a deny on exactly that object): DNSM1028E names the object and how an
+# administrator grants it, nothing sent to the provider, no audit line;
+# the setting dnsm.zone-rights off: not asked. A dry run names the right it
+# will need. The record types beyond the nine read and checked in their one
+# canonical form: an ALIAS at the apex of the lab zone made at the ClouDNS
+# stand-in, an ALIAS beside an A refused before anything is sent, a TLSA
+# refused by the ClouDNS provider (its fields are not written there) before
+# any call; a desired-state file with HTTPS, SVCB, TLSA, SSHFP, NAPTR and
+# DS values checked and exported as a zone file with absolute hosts.
+name: zone-rights-types
+description: |-
+  Scenario: dnsm rights per zone (usrm check access on ao:dnsm:zone:<zone> before every change — allowed DNSM1029I, refused DNSM1028E with nothing sent, off by setting) and the record types beyond the nine (ALIAS at ClouDNS, ALIAS beside A refused, TLSA refused by the ClouDNS provider, HTTPS/SVCB/TLSA/SSHFP/NAPTR/DS canonical in a desired-state file and its zone-file export).
+runner: shell
+variables:
+  WORK: ''   # the scratch for captures. Required.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_USER: dnsm-tester
+    FOUR_EYES_LOG: $CASE_TMP/work/four-eyes.log
+    ZONE_RIGHTS_LOG: $CASE_TMP/work/zone-rights.log
+    ZONE_DENY: $CASE_TMP/work/zone-deny
+tier: single-fake
+audience: quick
+kinds: [cli, integration]
+tasks:
+- name: start-the-fake-estate
+  command: >-
+    set -e; mkdir -p "${WORK}" "${HOME}"; bash "${REPO}/specs/test/cli/fixtures/fake-estate.sh" start "${WORK}/fake";
+    echo "AO_DNSM_FOUR_EYES_AOEX=${REPO}/specs/test/cli/fixtures/standins/aoex-four-eyes" > "${AO_HOME}/config/dnsm/dnsm.env"
+- name: the-zones-right-asked-allowed-refused-off
+  depends_on: [start-the-fake-estate]
+  command: >-
+    set -e; z=lab.example.net;
+    aoex dnsm create record --zone $z --name r1 --type A --value 192.0.2.71 --ttl 300 2> "${WORK}/dry.err"; grep -q 'the right: change on ao:dnsm:zone:lab.example.net' "${WORK}/dry.err"; test ! -e "${WORK}/zone-rights.log";
+    aoex dnsm create record --zone $z --name r1 --type A --value 192.0.2.71 --ttl 300 --dry-run false 2> "${WORK}/ok.err"; cat "${WORK}/ok.err";
+    grep -q '^DNSM1029I the zone.s right: dnsm-tester may change ao:dnsm:zone:lab.example.net — role operator on ao$' "${WORK}/ok.err";
+    grep -qx 'usrm check access --account dnsm-tester --permission change --on ao:dnsm:zone:lab.example.net --output json' "${WORK}/zone-rights.log";
+    echo ao:dnsm:zone:lab.example.net > "${WORK}/zone-deny"; cp "${WORK}/fake/state.json" "${WORK}/s0.json"; n0=$(wc -l < "${AO_DATA}/dnsm/audit.jsonl");
+    rc=0; aoex dnsm delete record --zone $z --name r1 --type A --dry-run false 2> "${WORK}/no.err" || rc=$?; cat "${WORK}/no.err"; test "$rc" -eq 3;
+    grep -q '^DNSM1028E the zone.s right: dnsm-tester may not change the zone lab.example.net (ao:dnsm:zone:lab.example.net) — deny change on ao:dnsm:zone:lab.example.net; an administrator grants it: aoex usrm grant dnsm-tester --account-role <role> --on ao:dnsm:zone:lab.example.net$' "${WORK}/no.err";
+    cmp -s "${WORK}/s0.json" "${WORK}/fake/state.json"; test "$(wc -l < "${AO_DATA}/dnsm/audit.jsonl")" -eq "$n0";
+    : > "${WORK}/zone-rights.log"; echo AO_DNSM_ZONE_RIGHTS=off >> "${AO_HOME}/config/dnsm/dnsm.env";
+    aoex dnsm delete record --zone $z --name r1 --type A --dry-run false 2> "${WORK}/off.err"; grep -q '^DNSM1029I the zone.s right: zone rights off' "${WORK}/off.err"; test ! -s "${WORK}/zone-rights.log";
+    sed -i '/^AO_DNSM_ZONE_RIGHTS=off$/d' "${AO_HOME}/config/dnsm/dnsm.env"; : > "${WORK}/zone-deny"
+- name: alias-at-the-apex-and-types-refused-before-a-call
+  depends_on: [the-zones-right-asked-allowed-refused-off]
+  command: >-
+    set -e; z=lab.example.net;
+    aoex dnsm create record --zone $z --name @ --type ALIAS --value CDN.Example.ORG. --ttl 300 --dry-run false 2> "${WORK}/al.err"; grep -q '^DNSM1010I create record lab.example.net: 1 of 1 change(s) made at cloudns' "${WORK}/al.err";
+    out=$(aoex dnsm list records --zone $z --type alias); grep -q '^@  *300  *ALIAS  *cdn.example.org' <<<"$out";
+    cp "${WORK}/fake/state.json" "${WORK}/s1.json"; : > "${WORK}/fake/api.log";
+    rc=0; aoex dnsm create record --zone $z --name @ --type A --value 192.0.2.9 --ttl 300 --dry-run false 2> "${WORK}/aa.err" || rc=$?; test "$rc" -eq 3; grep -q 'an ALIAS beside A, AAAA or CNAME' "${WORK}/aa.err";
+    rc=0; aoex dnsm create record --zone $z --name _443._tcp.www --type TLSA --value '3 1 1 0A1B2C3D' --ttl 300 --dry-run false 2> "${WORK}/tl.err" || rc=$?; cat "${WORK}/tl.err"; test "$rc" -eq 1;
+    grep -q 'cloudns: TLSA records are not written by this provider' "${WORK}/tl.err";
+    cmp -s "${WORK}/s1.json" "${WORK}/fake/state.json"; ! grep -q add-record "${WORK}/fake/api.log" || exit 1
+- name: every-new-type-canonical-and-exported
+  depends_on: [alias-at-the-apex-and-types-refused-before-a-call]
+  command: >-
+    set -e; f="${WORK}/types.yaml";
+    printf '%s\n' 'zone: types.example.net' 'production: false' 'provider: cloudns' 'records:'
+    "  - { name: '@', type: HTTPS, value: '1 . ALPN=\"h3,h2\" port=443 ipv4hint=192.0.2.1' }"
+    "  - { name: _dns, type: SVCB, value: '1 dns.Example.NET. alpn=dot port=853' }"
+    "  - { name: _443._tcp.www, type: TLSA, value: '3 1 1 0A1B 2C3D' }"
+    "  - { name: ao01, type: SSHFP, value: '4 2 9F86D081884C7D65' }"
+    "  - { name: '@', type: NAPTR, value: '100 10 s SIP+D2U \"\" _sip._udp.types.example.net.' }"
+    "  - { name: sub, type: DS, value: '2371 13 2 1F987CC6' }" > "$f";
+    cp "$f" "${AO_HOME}/config/dnsm/zones/types.example.net.yaml";
+    aoex dnsm export zone --zone types.example.net --from desired --format bind --file "${WORK}/x.zone" 2> "${WORK}/x.err"; cat "${WORK}/x.zone";
+    grep -q 'HTTPS 1 . alpn=h3,h2 port=443 ipv4hint=192.0.2.1$' "${WORK}/x.zone"; grep -q 'SVCB  1 dns.example.net. alpn=dot port=853$' "${WORK}/x.zone";
+    grep -q 'TLSA  3 1 1 0a1b2c3d$' "${WORK}/x.zone"; grep -q 'SSHFP 4 2 9f86d081884c7d65$' "${WORK}/x.zone";
+    grep -q 'NAPTR 100 10 "s" "SIP+D2U" "" _sip._udp.types.example.net.$' "${WORK}/x.zone"; grep -q 'DS    2371 13 2 1f987cc6$' "${WORK}/x.zone";
+    printf '%s\n' 'zone: types.example.net' 'records:' "  - { name: '@', type: HTTPS, value: '0 . alpn=h2' }" > "${WORK}/bad.yaml";
+    rc=0; aoex dnsm plan zone --file "${WORK}/bad.yaml" 2> "${WORK}/bad.err" || rc=$?; test "$rc" -eq 3; grep -q 'priority 0 is the alias form: it takes no parameters' "${WORK}/bad.err"
+- name: stop-the-fake-estate
+  depends_on: [every-new-type-canonical-and-exported]
+  command: >-
+    bash "${REPO}/specs/test/cli/fixtures/fake-estate.sh" stop "${WORK}/fake"
+edges:
+- from: start-the-fake-estate
+  to: the-zones-right-asked-allowed-refused-off
+- from: the-zones-right-asked-allowed-refused-off
+  to: alias-at-the-apex-and-types-refused-before-a-call
+- from: alias-at-the-apex-and-types-refused-before-a-call
+  to: every-new-type-canonical-and-exported
+- from: every-new-type-canonical-and-exported
+  to: stop-the-fake-estate

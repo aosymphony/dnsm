@@ -154,8 +154,49 @@ pub fn rdata_of(rtype: crate::model::RType, value: &str) -> Result<Vec<u8>, Stri
             out.extend(v.bytes());
             out
         }
+        (RType::Tlsa, [u, s, m, h]) => [vec![byte(u)?, byte(s)?, byte(m)?], unhex(h)?].concat(),
+        (RType::Sshfp, [a, f, h]) => [vec![byte(a)?, byte(f)?], unhex(h)?].concat(),
+        (RType::Ds, [k, a, d, h]) => [num(k)?.to_be_bytes().to_vec(), vec![byte(a)?, byte(d)?], unhex(h)?].concat(),
+        (RType::Naptr, _) => {
+            let w = crate::model::words(value)?;
+            let [o, pref, flags, services, regexp, repl] = w.as_slice() else { return Err(format!("NAPTR `{value}`")) };
+            let cs = |s: &str| {
+                let s = s.trim_matches('"');
+                [vec![s.len() as u8], s.as_bytes().to_vec()].concat()
+            };
+            [num(o)?.to_be_bytes().to_vec(), num(pref)?.to_be_bytes().to_vec(), cs(flags), cs(services), cs(regexp), host(repl)?].concat()
+        }
+        (RType::Svcb | RType::Https, [prio, target, ..]) => {
+            let params = value.splitn(3, ' ').nth(2).unwrap_or("");
+            [num(prio)?.to_be_bytes().to_vec(), host(target)?, crate::svcb::params_wire(params)?].concat()
+        }
+        (RType::Alias, _) => return Err(format!("ALIAS {value}: a provider's type, it has no wire form — an RFC 2136 server cannot hold it (use a CNAME below the zone, or a provider that flattens)")),
         _ => return Err(format!("{rtype} `{value}`: not its canonical form")),
     })
+}
+
+fn byte(s: &str) -> Result<u8, String> {
+    s.parse::<u8>().map_err(|_| format!("`{s}`: not a number of 0–255"))
+}
+
+/// Hex digits to bytes.
+fn unhex(h: &str) -> Result<Vec<u8>, String> {
+    if h.len() % 2 != 0 {
+        return Err(format!("`{h}`: an odd count of hex digits"));
+    }
+    (0..h.len()).step_by(2).map(|i| u8::from_str_radix(&h[i..i + 2], 16).map_err(|_| format!("`{h}`: not hex"))).collect()
+}
+
+/// Bytes as lower-case hex.
+pub fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// A <character-string> at `at` of `r`: its text and where the next field starts.
+fn char_string(r: &[u8], at: usize) -> Result<(String, usize), String> {
+    let l = *r.get(at).ok_or("a character string that ends early")? as usize;
+    let s = r.get(at + 1..at + 1 + l).ok_or("a character string that ends early")?;
+    Ok((String::from_utf8_lossy(s).into_owned(), at + 1 + l))
 }
 
 /// The canonical text of a record's RDATA at `at` (`len` bytes) of message
@@ -187,6 +228,22 @@ fn rdata_text(m: &[u8], rtype: u16, at: usize, len: usize) -> Result<Option<Stri
             let tl = r[1] as usize;
             let tag = r.get(2..2 + tl).ok_or_else(short)?;
             Some(format!("{} {} \"{}\"", r[0], String::from_utf8_lossy(tag).to_ascii_lowercase(), String::from_utf8_lossy(&r[2 + tl..])))
+        }
+        52 if len > 3 => Some(format!("{} {} {} {}", r[0], r[1], r[2], hex(&r[3..]))),
+        44 if len > 2 => Some(format!("{} {} {}", r[0], r[1], hex(&r[2..]))),
+        43 if len > 4 => Some(format!("{} {} {} {}", u16::from_be_bytes([r[0], r[1]]), r[2], r[3], hex(&r[4..]))),
+        35 if len > 4 => {
+            let (flags, next) = char_string(r, 4)?;
+            let (services, next) = char_string(r, next)?;
+            let (regexp, next) = char_string(r, next)?;
+            Some(format!("{} {} \"{flags}\" \"{services}\" \"{regexp}\" {}", u16::from_be_bytes([r[0], r[1]]), u16::from_be_bytes([r[2], r[3]]), host(at + next)?))
+        }
+        64 | 65 if len > 2 => {
+            let (target, end) = read_name(m, at + 2)?;
+            let target = if target == "." { ".".to_string() } else { target.trim_end_matches('.').to_string() };
+            let params = crate::svcb::params_text(m.get(end..at + len).ok_or_else(short)?)?;
+            let prio = u16::from_be_bytes([r[0], r[1]]);
+            Some(if params.is_empty() { format!("{prio} {target}") } else { format!("{prio} {target} {params}") })
         }
         TYPE_SOA => {
             let (primary, next) = read_name(m, at)?;
@@ -789,7 +846,15 @@ mod tests {
             (RType::Srv, "10 5 443 sip.example.net"),
             (RType::Caa, "0 issue \"letsencrypt.org\""),
             (RType::Txt, "v=spf1 -all"),
+            (RType::Tlsa, "3 1 1 0a1b2c3d"),
+            (RType::Sshfp, "4 2 9f86d081884c7d65"),
+            (RType::Ds, "2371 13 2 1f987cc6"),
+            (RType::Naptr, "100 10 \"s\" \"SIP+D2U\" \"\" _sip._udp.example.net"),
+            (RType::Svcb, "1 svc.example.net alpn=h2,h3 port=8443"),
+            (RType::Https, "1 . alpn=h3 ipv4hint=192.0.2.1 ipv6hint=2001:db8::1"),
+            (RType::Https, "0 cdn.example.org"),
         ] {
+            assert_eq!(crate::model::canon_value("example.net", t, v).unwrap(), v, "{t} {v} is canonical");
             let rdata = rdata_of(t, v).unwrap();
             let mut m = header(1, 0x8400, [0, 1, 0, 0]);
             m.extend(name_wire("x.example.net").unwrap());
@@ -801,6 +866,7 @@ mod tests {
             let p = parse(&m).unwrap();
             assert_eq!((p.answers[0].text.as_deref(), p.answers[0].ttl), (Some(v), 300), "{t}");
         }
+        assert!(rdata_of(RType::Alias, "cdn.example.org").unwrap_err().contains("no wire form"));
     }
 
     /// A transfer as a server sends it: `messages` of records, the first

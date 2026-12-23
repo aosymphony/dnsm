@@ -5,7 +5,10 @@
 # transfers for the same key — the server dnsm's rfc2136 provider is tested
 # against (after cert's fixture of the same name).
 #
-#   bind.sh start <dir> <zone>   start it; <dir> receives
+#   bind.sh start <dir> <zone> [<signed zone>]
+#                                start it; a <signed zone> (a child of <zone>)
+#                                is signed by named itself (dnssec-policy
+#                                default, inline signing); <dir> receives
 #                                  dns-port    its listener (UDP and TCP, 127.0.0.1)
 #                                  tsig-name   the key's name (ao-dnsm)
 #                                  tsig-secret the key's secret, base64 (mode 0600)
@@ -29,7 +32,7 @@ available)
   command -v podman >/dev/null 2>&1 && podman image exists "$IMAGE"
   ;;
 start)
-  dir="${2:?a directory}"; zone="${3:?a zone}"
+  dir="${2:?a directory}"; zone="${3:?a zone}"; signed="${4:-}"
   mkdir -p "$dir/conf" "$dir/zone"; dir="$(cd "$dir" && pwd)"
   # named takes no port 0: a free one below the kernel's ephemeral range, tried for both UDP and TCP
   port="$(python3 -c 'import random, socket
@@ -48,6 +51,10 @@ options { directory "/var/cache/bind"; listen-on port $port { 127.0.0.1; }; list
 key "ao-dnsm" { algorithm hmac-sha256; secret "$secret"; };
 zone "$zone" { type primary; file "/var/lib/bind/zone.db"; update-policy { grant ao-dnsm zonesub ANY; }; allow-transfer { key ao-dnsm; }; };
 CONF
+  if [ -n "$signed" ]; then
+    echo "zone \"$signed\" { type primary; file \"/var/lib/bind/signed.db\"; dnssec-policy default; inline-signing yes; };" >> "$dir/conf/named.conf"
+    printf '%s\n' '$TTL 300' "@ IN SOA ns.$zone. admin.$zone. 1 3600 600 86400 60" "@ IN NS ns.$zone." 'www IN A 192.0.2.80' > "$dir/zone/signed.db"
+  fi
   printf '%s\n' '$TTL 300' "@ IN SOA ns.$zone. admin.$zone. 1 3600 600 86400 60" "@ IN NS ns.$zone." 'ns IN A 127.0.0.1' > "$dir/zone/zone.db"
   chmod -R a+rwX "$dir/conf" "$dir/zone"
   name="ao-dnsm-bind-$$-$RANDOM"
@@ -77,6 +84,11 @@ PY
 log)
   dir="${2:?a directory}"; [ -s "$dir/container" ] && podman logs "$(cat "$dir/container")" 2>&1
   ;;
+dsfromkey)
+  # bind.sh dsfromkey <dir> <signed zone> — the DS (SHA-256) named's own tool computes from the zone's key-signing key
+  dir="${2:?a directory}"; signed="${3:?a zone}"
+  podman exec "$(cat "$dir/container")" sh -c "for k in /var/cache/bind/K$signed.+*.key; do grep -q 'DNSKEY 257 ' \"\$k\" && dnssec-dsfromkey -2 \"\$k\"; done"
+  ;;
 stop)
   dir="${2:?a directory}"
   [ -s "$dir/container" ] || exit 0
@@ -86,6 +98,6 @@ stop)
   rm -f "$dir/container" "$dir/guard-pid" "$dir/tsig-secret"
   ;;
 *)
-  echo "bind.sh: start <dir> <zone> | stop <dir> | available | log <dir>" >&2; exit 2
+  echo "bind.sh: start <dir> <zone> [<signed zone>] | stop <dir> | available | log <dir> | dsfromkey <dir> <signed zone>" >&2; exit 2
   ;;
 esac

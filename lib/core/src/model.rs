@@ -15,7 +15,19 @@
 //! - MX is `<preference> <host>`, SRV `<priority> <weight> <port> <target>`,
 //!   CAA `<flags> <tag> "<value>"`;
 //! - TXT is the text itself, without quotes (one string of any length; the
-//!   wire splits it into strings of 255 bytes).
+//!   wire splits it into strings of 255 bytes);
+//! - TLSA `<usage> <selector> <matching type> <hex>`, SSHFP `<algorithm>
+//!   <fingerprint type> <hex>`, DS `<key tag> <algorithm> <digest type>
+//!   <hex>` — the hex in lower case, one word;
+//! - NAPTR `<order> <preference> "<flags>" "<services>" "<regexp>"
+//!   <replacement>` — the three strings always quoted, the replacement a
+//!   host or `.`;
+//! - SVCB and HTTPS `<priority> <target> [<key>=<value> …]` — the target a
+//!   host or `.`, the parameters in the order of their key numbers
+//!   (mandatory, alpn, no-default-alpn, port, ipv4hint, ech, ipv6hint,
+//!   key<N>), values unquoted, address hints canonical;
+//! - ALIAS (a provider's type, no wire form: ClouDNS, PowerDNS, the apex
+//!   flattening of the cloud services) is the target host.
 
 use std::fmt;
 use std::net::{Ipv4Addr, Ipv6Addr};
@@ -35,10 +47,34 @@ pub enum RType {
     Srv,
     Ns,
     Ptr,
+    Https,
+    Svcb,
+    Tlsa,
+    Sshfp,
+    Naptr,
+    Ds,
+    Alias,
 }
 
 /// Every type, in the order lists show them.
-pub const TYPES: [RType; 9] = [RType::A, RType::Aaaa, RType::Cname, RType::Txt, RType::Mx, RType::Caa, RType::Srv, RType::Ns, RType::Ptr];
+pub const TYPES: [RType; 16] = [
+    RType::A,
+    RType::Aaaa,
+    RType::Cname,
+    RType::Txt,
+    RType::Mx,
+    RType::Caa,
+    RType::Srv,
+    RType::Ns,
+    RType::Ptr,
+    RType::Https,
+    RType::Svcb,
+    RType::Tlsa,
+    RType::Sshfp,
+    RType::Naptr,
+    RType::Ds,
+    RType::Alias,
+];
 
 impl RType {
     /// `A`, `AAAA`, … as the DNS writes them.
@@ -53,10 +89,26 @@ impl RType {
             RType::Srv => "SRV",
             RType::Ns => "NS",
             RType::Ptr => "PTR",
+            RType::Https => "HTTPS",
+            RType::Svcb => "SVCB",
+            RType::Tlsa => "TLSA",
+            RType::Sshfp => "SSHFP",
+            RType::Naptr => "NAPTR",
+            RType::Ds => "DS",
+            RType::Alias => "ALIAS",
         }
     }
 
-    /// The type's number on the wire (RFC 1035, 3596, 2782, 8659).
+    /// Whether the type exists on the wire: ALIAS is a provider's type
+    /// (answered as the A and AAAA of its target), never written by a
+    /// dynamic update nor asked of a name server.
+    pub fn on_wire(self) -> bool {
+        self != RType::Alias
+    }
+
+    /// The type's number on the wire (RFC 1035, 3596, 2782, 8659, 9460,
+    /// 6698, 4255, 3403, 4034); ALIAS has none — 65401, the number
+    /// PowerDNS gives it inside its API, never sent.
     pub fn code(self) -> u16 {
         match self {
             RType::A => 1,
@@ -68,13 +120,20 @@ impl RType {
             RType::Aaaa => 28,
             RType::Srv => 33,
             RType::Caa => 257,
+            RType::Naptr => 35,
+            RType::Ds => 43,
+            RType::Sshfp => 44,
+            RType::Tlsa => 52,
+            RType::Svcb => 64,
+            RType::Https => 65,
+            RType::Alias => 65401,
         }
     }
 
     /// The type of a wire number; `None` for one dnsm does not manage (SOA,
     /// DNSKEY, …).
     pub fn of_code(code: u16) -> Option<RType> {
-        TYPES.iter().copied().find(|t| t.code() == code)
+        TYPES.iter().copied().filter(|t| t.on_wire()).find(|t| t.code() == code)
     }
 
     /// A type's word, any case.
@@ -226,7 +285,74 @@ pub fn canon_value(zone: &str, t: RType, value: &str) -> Result<String, String> 
     match t {
         RType::A => v.parse::<Ipv4Addr>().map(|a| a.to_string()).map_err(|_| say(format!("`{v}` is no IPv4 address"))),
         RType::Aaaa => v.parse::<Ipv6Addr>().map(|a| a.to_string()).map_err(|_| say(format!("`{v}` is no IPv6 address"))),
-        RType::Cname | RType::Ns | RType::Ptr => canon_host(zone, "the host", v).map_err(say),
+        RType::Cname | RType::Ns | RType::Ptr | RType::Alias => canon_host(zone, "the host", v).map_err(say),
+        RType::Tlsa => match parts.as_slice() {
+            [u, s, m, hex @ ..] if !hex.is_empty() => Ok(format!(
+                "{} {} {} {}",
+                num::<u8>("the usage", u).map_err(say)?,
+                num::<u8>("the selector", s).map_err(say)?,
+                num::<u8>("the matching type", m).map_err(say)?,
+                canon_hex("the certificate data", &hex.concat()).map_err(say)?
+            )),
+            _ => Err(say(format!("`{v}`: <usage> <selector> <matching type> <hex> (3 1 1 0a1b…)"))),
+        },
+        RType::Sshfp => match parts.as_slice() {
+            [a, f, hex @ ..] if !hex.is_empty() => Ok(format!(
+                "{} {} {}",
+                num::<u8>("the algorithm", a).map_err(say)?,
+                num::<u8>("the fingerprint type", f).map_err(say)?,
+                canon_hex("the fingerprint", &hex.concat()).map_err(say)?
+            )),
+            _ => Err(say(format!("`{v}`: <algorithm> <fingerprint type> <hex> (4 2 9f86…)"))),
+        },
+        RType::Ds => match parts.as_slice() {
+            [k, a, d, hex @ ..] if !hex.is_empty() => Ok(format!(
+                "{} {} {} {}",
+                num::<u16>("the key tag", k).map_err(say)?,
+                num::<u8>("the algorithm", a).map_err(say)?,
+                num::<u8>("the digest type", d).map_err(say)?,
+                canon_hex("the digest", &hex.concat()).map_err(say)?
+            )),
+            _ => Err(say(format!("`{v}`: <key tag> <algorithm> <digest type> <hex> (2371 13 2 1f98…)"))),
+        },
+        RType::Naptr => {
+            let f = words(v).map_err(say)?;
+            match f.as_slice() {
+                [o, p, flags, services, regexp, repl] => {
+                    let s = |what: &str, x: &str| -> Result<String, String> {
+                        let x = x.strip_prefix('"').and_then(|y| y.strip_suffix('"')).unwrap_or(x);
+                        if x.contains(['"', '\\']) || x.len() > 255 {
+                            Err(format!("the {what} `{x}`: at most 255 bytes, no quote, no backslash"))
+                        } else {
+                            Ok(format!("\"{x}\""))
+                        }
+                    };
+                    Ok(format!(
+                        "{} {} {} {} {} {}",
+                        num::<u16>("the order", o).map_err(say)?,
+                        num::<u16>("the preference", p).map_err(say)?,
+                        s("flags", flags).map_err(say)?,
+                        s("services", services).map_err(say)?,
+                        s("regexp", regexp).map_err(say)?,
+                        if repl == "." { ".".to_string() } else { canon_host(zone, "the replacement", repl).map_err(say)? }
+                    ))
+                }
+                _ => Err(say(format!("`{v}`: <order> <preference> \"<flags>\" \"<services>\" \"<regexp>\" <replacement> (100 10 \"s\" \"SIP+D2U\" \"\" _sip._udp.example.net)"))),
+            }
+        }
+        RType::Svcb | RType::Https => {
+            let f = words(v).map_err(say)?;
+            let [prio, target, params @ ..] = f.as_slice() else {
+                return Err(say(format!("`{v}`: <priority> <target> [<key>=<value> …] (1 . alpn=h2,h3)")));
+            };
+            let prio = num::<u16>("the priority", prio).map_err(say)?;
+            let target = if target == "." { ".".to_string() } else { canon_host(zone, "the target", target).map_err(say)? };
+            if prio == 0 && !params.is_empty() {
+                return Err(say("priority 0 is the alias form: it takes no parameters".into()));
+            }
+            let params = crate::svcb::canon_params(params).map_err(say)?;
+            Ok(if params.is_empty() { format!("{prio} {target}") } else { format!("{prio} {target} {params}") })
+        }
         RType::Mx => match parts.as_slice() {
             // `0 .`: the null MX (RFC 7505) — the domain takes no mail
             [p, h] => Ok(format!("{} {}", num::<u16>("the preference", p).map_err(say)?, if *h == "." { ".".to_string() } else { canon_host(zone, "the mail host", h).map_err(say)? })),
@@ -270,6 +396,42 @@ pub fn canon_value(zone: &str, t: RType, value: &str) -> Result<String, String> 
             Ok(t.to_string())
         }
     }
+}
+
+/// Hex in lower case, one word (`0A 1b` → `0a1b`); an even count of digits.
+fn canon_hex(what: &str, h: &str) -> Result<String, String> {
+    let h = h.to_ascii_lowercase();
+    if h.is_empty() || h.len() % 2 != 0 || !h.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(format!("{what} `{h}`: hex digits, an even count"));
+    }
+    Ok(h)
+}
+
+/// The words of a value, a quoted string one word (its quotes kept).
+pub(crate) fn words(v: &str) -> Result<Vec<String>, String> {
+    let (mut out, mut cur, mut quoted, mut any) = (Vec::new(), String::new(), false, false);
+    for ch in v.chars() {
+        if ch == '"' {
+            quoted = !quoted;
+            cur.push(ch);
+            any = true;
+        } else if ch.is_whitespace() && !quoted {
+            if any {
+                out.push(std::mem::take(&mut cur));
+                any = false;
+            }
+        } else {
+            cur.push(ch);
+            any = true;
+        }
+    }
+    if quoted {
+        return Err(format!("`{v}`: a quote not closed"));
+    }
+    if any {
+        out.push(cur);
+    }
+    Ok(out)
 }
 
 /// A zone as a provider lists it.
@@ -324,6 +486,14 @@ mod tests {
             (RType::Caa, "128 iodef \"mailto:sec@example.net\"", "128 iodef \"mailto:sec@example.net\""),
             (RType::Txt, "\"v=spf1 -all\"", "v=spf1 -all"),
             (RType::Txt, "plain text", "plain text"),
+            (RType::Tlsa, "3 1 1 0A1B 2C3D", "3 1 1 0a1b2c3d"),
+            (RType::Sshfp, "4 2 9F86D081", "4 2 9f86d081"),
+            (RType::Ds, "2371 13 2 1F987CC6", "2371 13 2 1f987cc6"),
+            (RType::Naptr, "100 10 s SIP+D2U \"\" _sip._udp.example.net.", "100 10 \"s\" \"SIP+D2U\" \"\" _sip._udp.example.net"),
+            (RType::Naptr, "100 10 \"u\" \"E2U+sip\" \"!^.*$!sip:info@example.net!\" .", "100 10 \"u\" \"E2U+sip\" \"!^.*$!sip:info@example.net!\" ."),
+            (RType::Https, "1 . ALPN=\"h3,h2\" port=443", "1 . alpn=h3,h2 port=443"),
+            (RType::Svcb, "0 Pool.Example.NET.", "0 pool.example.net"),
+            (RType::Alias, "CDN.example.org.", "cdn.example.org"),
         ] {
             assert_eq!(canon_value(Z, t, given).unwrap(), want, "{t} {given}");
         }
@@ -337,6 +507,14 @@ mod tests {
             (RType::Caa, "0 is-sue x"),
             (RType::Cname, "a b"),
             (RType::Txt, "two\nlines"),
+            (RType::Tlsa, "3 1 1 0a1"),
+            (RType::Tlsa, "3 1 1 zz"),
+            (RType::Sshfp, "4 2"),
+            (RType::Ds, "70000 13 2 aa"),
+            (RType::Naptr, "100 10 \"s\" \"SIP\" \"\""),
+            (RType::Https, "0 . alpn=h2"),
+            (RType::Https, "1 . port=x"),
+            (RType::Alias, "a b"),
         ] {
             assert!(canon_value(Z, t, bad).is_err(), "{t} {bad} must be refused");
         }
@@ -346,7 +524,7 @@ mod tests {
     fn types_read_and_write_their_words_and_codes() {
         for t in TYPES {
             assert_eq!(RType::parse(&t.word().to_lowercase()).unwrap(), t);
-            assert_eq!(RType::of_code(t.code()), Some(t));
+            assert_eq!(RType::of_code(t.code()), t.on_wire().then_some(t));
         }
         assert_eq!(RType::of_code(6), None, "SOA is not managed");
         assert!(RType::parse("SOA").unwrap_err().contains("one of A, AAAA, CNAME"));

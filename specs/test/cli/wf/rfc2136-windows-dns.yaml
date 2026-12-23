@@ -1,0 +1,63 @@
+# AO workflow — scenario: rfc2136-windows-dns
+#
+# THE RFC 2136 PROVIDER AGAINST A WINDOWS DNS SERVER — THE RECORDED RUN,
+# PREPARED: a lab zone of a Windows Server DNS (WINDOWS_DNS_SERVER,
+# WINDOWS_DNS_ZONE) set to take NONSECURE dynamic updates and to transfer the
+# zone to this host's address; the provider `unsigned: true` (Windows DNS's
+# own secure updates are GSS-TSIG, which dnsm does not speak). dnsm reads the
+# zone by AXFR, adds an A, an AAAA, a TXT longer than one string, an SRV and
+# an MX, asks the server itself (check record), sets a time to live, removes
+# them all again, and the zone is as it was. A LIVE scenario: without the two
+# variables it says what it needs and SKIPs (77). Never against a production
+# zone: the zone's name must start with `dnsm-lab`.
+name: rfc2136-windows-dns
+description: |-
+  Scenario: dnsm against a real Windows Server DNS through the rfc2136 provider (unsigned: nonsecure updates of a lab zone, AXFR to this host) — AXFR read, add A/AAAA/TXT(>255)/SRV/MX, check record at the server, set ttl, remove, the zone as before. Prepared; runs where WINDOWS_DNS_SERVER and WINDOWS_DNS_ZONE name a lab server.
+runner: shell
+kinds: [integration]
+audience: live
+needs:
+  - "a Windows Server DNS lab zone named dnsm-lab.* with nonsecure dynamic updates and zone transfers to this host (WINDOWS_DNS_SERVER, WINDOWS_DNS_ZONE)"
+variables:
+  WORK: ''   # the scratch for captures. Required.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    ZONE_RIGHTS_LOG: $CASE_TMP/work/zone-rights.log
+tier: journey
+tasks:
+- name: the-windows-server-of-this-run
+  command: >-
+    [ -n "${WINDOWS_DNS_SERVER:-}" ] && [ -n "${WINDOWS_DNS_ZONE:-}" ] || { echo "rfc2136-windows-dns: WINDOWS_DNS_SERVER and WINDOWS_DNS_ZONE name no lab server — SKIP"; exit 77; };
+    case "${WINDOWS_DNS_ZONE}" in dnsm-lab.*) ;; *) echo "rfc2136-windows-dns: the zone must be a lab zone dnsm-lab.* — refused"; exit 2 ;; esac;
+    set -e; mkdir -p "${WORK}" "${HOME}" "${AO_HOME}/config/dnsm";
+    printf '%s\n' 'providers:' '  windows:' '    kind: rfc2136' "    server: '${WINDOWS_DNS_SERVER}'" '    unsigned: true' 'zones:' "  ${WINDOWS_DNS_ZONE}: { provider: windows, production: false }" > "${AO_HOME}/config/dnsm/dnsm.yaml";
+    echo "AO_DNSM_FOUR_EYES_AOEX=${REPO}/specs/test/cli/fixtures/standins/aoex-four-eyes" > "${AO_HOME}/config/dnsm/dnsm.env";
+    aoex dnsm export zone --zone "${WINDOWS_DNS_ZONE}" --from provider --format yaml --file "${WORK}/before.yaml" 2> /dev/null; cat "${WORK}/before.yaml"
+- name: add-check-ttl-remove
+  depends_on: [the-windows-server-of-this-run]
+  command: >-
+    set -e; z="${WINDOWS_DNS_ZONE}"; long="$(python3 -c 'print("k=" + "x" * 300)')";
+    aoex dnsm create record --zone $z --name dnsm-a --type A --value 192.0.2.41 --ttl 300 --dry-run false;
+    aoex dnsm create record --zone $z --name dnsm-a --type AAAA --value 2001:db8::41 --ttl 300 --dry-run false;
+    aoex dnsm create record --zone $z --name dnsm-t --type TXT --value "$long" --ttl 300 --dry-run false;
+    aoex dnsm create record --zone $z --name _dnsm._tcp --type SRV --value "10 5 443 dnsm-a.$z" --ttl 300 --dry-run false;
+    aoex dnsm create record --zone $z --name dnsm-m --type MX --value "10 dnsm-a.$z" --ttl 300 --dry-run false;
+    for n in "dnsm-a A 192.0.2.41" "dnsm-a AAAA 2001:db8::41" "dnsm-t TXT $long"; do set -- $n; aoex dnsm check record --zone $z --name $1 --type $2 --value "$3" --nameservers "${WINDOWS_DNS_SERVER}" --wait-for 30; done;
+    aoex dnsm set ttl --zone $z --name dnsm-a --type A --ttl 600 --dry-run false;
+    out=$(aoex dnsm list records --zone $z --name dnsm-a --type A); grep -q '^dnsm-a  *600  *A  *192.0.2.41' <<<"$out"
+- name: the-zone-as-before
+  depends_on: [add-check-ttl-remove]
+  command: >-
+    set -e; z="${WINDOWS_DNS_ZONE}";
+    for r in "dnsm-a A" "dnsm-a AAAA" "dnsm-t TXT" "_dnsm._tcp SRV" "dnsm-m MX"; do set -- $r; aoex dnsm delete record --zone $z --name $1 --type $2 --dry-run false; done;
+    aoex dnsm export zone --zone $z --from provider --format yaml --file "${WORK}/after.yaml" 2> /dev/null;
+    diff <(grep -v '^#' "${WORK}/before.yaml") <(grep -v '^#' "${WORK}/after.yaml")
+edges:
+- from: the-windows-server-of-this-run
+  to: add-check-ttl-remove
+- from: add-check-ttl-remove
+  to: the-zone-as-before

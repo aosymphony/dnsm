@@ -10,12 +10,14 @@
 //!   production zone; every change an audit line).
 //! - `create record`, `delete record`, `set ttl` — one change, the same rules.
 //! - `check record | zone` — what the zone's authoritative servers answer,
-//!   waited for until they all answer it.
+//!   waited for until they all answer it; `check dnssec` — the zone's keys,
+//!   signatures and its parent's DS; `check drift` — every zone planned,
+//!   drift told through the notifier.
 //! - `import zone` — the desired-state file written from the provider or a
 //!   zone file; `export zone` — a zone as YAML or as a zone file.
 //!
-//! Exit: 0 · 1 a check that does not match, a change that failed · 2 usage ·
-//! 3 refused (the configuration, a file, the provider, four eyes, a conflict).
+//! Exit: 0 · 1 a check that does not match, a change that failed, drift · 2 usage ·
+//! 3 refused (the configuration, a file, the provider, four eyes, the zone's right, a conflict).
 
 mod ops;
 
@@ -78,7 +80,7 @@ enum Top {
         #[command(subcommand)]
         cmd: SetCmd,
     },
-    /// Check: record, zone — what the zone's authoritative servers answer, waited for.
+    /// Check: record, zone — what the zone's authoritative servers answer, waited for; dnssec — its keys and its parent's DS; drift — every zone planned against its providers.
     Check {
         #[command(subcommand)]
         cmd: CheckCmd,
@@ -159,7 +161,7 @@ enum ListCmd {
         #[arg(long, value_enum, value_name = "OUTPUT", default_value = "text")]
         output: Output,
     },
-    /// A zone's records at its provider: name, ttl, type, value — the types dnsm manages (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR).
+    /// A zone's records at its provider: name, ttl, type, value — the types dnsm manages (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR, HTTPS, SVCB, TLSA, SSHFP, NAPTR, DS, ALIAS).
     ///
     /// Read only. Each record says whether the zone's desired-state file
     /// names its set (`managed`), and the provider's id where it has one.
@@ -171,7 +173,7 @@ enum ListCmd {
         /// The zone (aomation.net).
         #[arg(long, value_name = "ZONE", required = true)]
         zone: String,
-        /// Only records of this type (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR); empty = every type.
+        /// Only records of this type (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR, HTTPS, SVCB, TLSA, SSHFP, NAPTR, DS, ALIAS); empty = every type.
         #[arg(long = "type", value_name = "TYPE", default_value = "")]
         rtype: String,
         /// Only records of this name (relative to the zone, @ the zone itself, or the full name); empty = every name.
@@ -327,7 +329,7 @@ enum CreateCmd {
         /// The name (relative to the zone, @ the zone itself, or the full name).
         #[arg(long, value_name = "NAME", required = true)]
         name: String,
-        /// The type: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR.
+        /// The type: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR, HTTPS, SVCB, TLSA, SSHFP, NAPTR, DS, ALIAS.
         #[arg(long = "type", value_name = "TYPE", required = true)]
         rtype: String,
         /// The value in its type's form.
@@ -367,7 +369,7 @@ enum DeleteCmd {
         /// The name (relative to the zone, @ the zone itself, or the full name).
         #[arg(long, value_name = "NAME", required = true)]
         name: String,
-        /// The type: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR.
+        /// The type: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR, HTTPS, SVCB, TLSA, SSHFP, NAPTR, DS, ALIAS.
         #[arg(long = "type", value_name = "TYPE", required = true)]
         rtype: String,
         /// Only this value; empty = every value of the name and type.
@@ -402,7 +404,7 @@ enum SetCmd {
         /// The name (relative to the zone, @ the zone itself, or the full name).
         #[arg(long, value_name = "NAME", required = true)]
         name: String,
-        /// The type: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR.
+        /// The type: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR, HTTPS, SVCB, TLSA, SSHFP, NAPTR, DS, ALIAS.
         #[arg(long = "type", value_name = "TYPE", required = true)]
         rtype: String,
         /// The new time to live, seconds.
@@ -441,7 +443,7 @@ enum CheckCmd {
         /// The name (relative to the zone, @ the zone itself, or the full name).
         #[arg(long, value_name = "NAME", required = true)]
         name: String,
-        /// The type: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR.
+        /// The type: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR, HTTPS, SVCB, TLSA, SSHFP, NAPTR, DS, ALIAS.
         #[arg(long = "type", value_name = "TYPE", required = true)]
         rtype: String,
         /// The one value expected; empty = the desired-state file's set, else the provider's.
@@ -479,6 +481,58 @@ enum CheckCmd {
         /// The servers to ask, comma-separated host or host:port; empty = the zone's NS records.
         #[arg(long, value_name = "NAMESERVERS", default_value = "")]
         nameservers: String,
+        /// text for a person, json for a program, yaml.
+        #[arg(long, value_enum, value_name = "OUTPUT", default_value = "text")]
+        output: Output,
+    },
+    /// The zone's DNSSEC: its keys as every authoritative server answers them, whether each signs, the parent's DS — and whether the chain holds.
+    ///
+    /// Each server is asked the zone's DNSKEY and its SOA with the DO bit
+    /// (the signatures come along); the parent's servers (--parent-nameservers,
+    /// else the parent zone's NS records) its DS. The state: unsigned,
+    /// unanchored (signed, the parent holds no DS: the DS to publish is
+    /// said — `aoex dnsm create record --zone <parent> --name <label>
+    /// --type DS --value …` where dnsm manages the parent), secure (a DS of
+    /// the parent is the SHA-1/256/384 digest of a key-signing key), broken
+    /// (the parent's DS name no key), inconsistent (servers differ, one
+    /// does not sign). A read: nothing is changed. Exit 0 secure or
+    /// unsigned; 1 unanchored, broken or inconsistent; 3 refused.
+    #[command(after_long_help = "Examples:\n  aoex dnsm check dnssec --zone aomation.net\n  aoex dnsm check dnssec --zone signed.lab.example.net --nameservers 127.0.0.1:5353 --parent-nameservers 127.0.0.1:5353 --output json")]
+    Dnssec {
+        /// The zone (aomation.net).
+        #[arg(long, value_name = "ZONE")]
+        zone: String,
+        /// The zone's servers to ask, comma-separated host or host:port; empty = the zone's NS records.
+        #[arg(long, value_name = "NAMESERVERS", default_value = "")]
+        nameservers: String,
+        /// The parent zone's servers to ask for the DS, comma-separated host or host:port; empty = the parent's NS records.
+        #[arg(long = "parent-nameservers", value_name = "PARENT_NAMESERVERS", default_value = "")]
+        parent_nameservers: String,
+        /// text for a person, json for a program, yaml.
+        #[arg(long, value_enum, value_name = "OUTPUT", default_value = "text")]
+        output: Output,
+    },
+    /// Every zone with a desired-state file planned against its provider: a zone whose provider differs has DRIFTED — told through the notifier (ntfr).
+    ///
+    /// The scheduled form of plan zone (a read: nothing is changed). For
+    /// each zone (--zone one, else every file in the store) the plan is
+    /// made; changes or conflicts are drift. With --notify true a zone
+    /// that drifted is sent as the event dnsm.zone.drift (warning, the
+    /// zone and the digest named, one alert per zone), and a zone that
+    /// drifted the run before and holds its file again as
+    /// dnsm.zone.drift.resolved; what was told is kept in
+    /// `$AO_DATA/dnsm/drift.json`. A zone whose provider cannot be read is
+    /// said and counted, never drift. Run it on a schedule: `aoex wfen
+    /// create schedule --card "check drift" --every 1h`. Exit 0 no drift;
+    /// 1 a zone drifted or could not be read; 3 refused.
+    #[command(after_long_help = "Examples:\n  aoex dnsm check drift\n  aoex dnsm check drift --zone aomation.net --notify false --output json")]
+    Drift {
+        /// One zone; empty = every zone with a desired-state file.
+        #[arg(long, value_name = "ZONE", default_value = "")]
+        zone: String,
+        /// Tell the notifier (ntfr) about drift and its end: true | false.
+        #[arg(long, value_name = "NOTIFY", default_value_t = true, action = clap::ArgAction::Set)]
+        notify: bool,
         /// text for a person, json for a program, yaml.
         #[arg(long, value_enum, value_name = "OUTPUT", default_value = "text")]
         output: Output,
@@ -616,6 +670,8 @@ fn run(cli: Cli) -> Result<ExitCode, ops::Fail> {
             check_record(&env, &zone, &name, &rtype, &value, wait_for, &nameservers, &provider, output)
         }
         Top::Check { cmd: CheckCmd::Zone { zone, file, wait_for, nameservers, output } } => check_zone(&env, &zone, &file, wait_for, &nameservers, output),
+        Top::Check { cmd: CheckCmd::Drift { zone, notify, output } } => check_drift(&env, &zone, notify, output),
+        Top::Check { cmd: CheckCmd::Dnssec { zone, nameservers, parent_nameservers, output } } => check_dnssec(&env, &zone, &nameservers, &parent_nameservers, output),
         Top::Import { cmd: ImportCmd::Zone { zone, from, file, provider, dry_run, output } } => import_zone(&env, &zone, from, &file, &provider, dry_run, output),
         Top::Export { cmd: ExportCmd::Zone { zone, from, format, file, provider } } => export_zone(&env, &zone, from, format, &file, &provider),
         Top::GenMan { out } => gen_man(&out).map(|_| ExitCode::SUCCESS).map_err(|e| Fail(3, e)),

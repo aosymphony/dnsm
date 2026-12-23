@@ -16,7 +16,16 @@
 //! zones:
 //!   aomation.net: { provider: cloudns, production: true }
 //!   lab.example.net: { provider: lab-bind, production: false }
+//!   example.org:                   # ONE ZONE ON SEVERAL PROVIDERS, SPLIT HORIZON
+//!     provider: cloudns            # the primary: serves the zone's view (`view:`, default `default`)
+//!     mirrors: [route53]           # hold the same records as the primary (a second provider, a secondary)
+//!     view: external
+//!     views: { internal: lab-bind }  # a view's provider holds the common records and the view's own
 //! ```
+//!
+//! A zone with mirrors or views has several TARGETS: plan and apply make
+//! each provider hold its view of the desired state, one plan per target,
+//! the changes' digest over all of them (four eyes approve them together).
 //!
 //! A provider's other keys are its kind's own (each provider crate reads
 //! them, unknown keys refused). A secret is NAMED by a reference — `env:`,
@@ -52,6 +61,27 @@ pub struct ZoneEntry {
     pub provider: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub production: Option<bool>,
+    /// Providers holding the same records as the primary.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mirrors: Vec<String>,
+    /// The view the primary and its mirrors serve (default `default`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<String>,
+    /// Other views: the view's name → its provider.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub views: BTreeMap<String, String>,
+}
+
+/// The view the primary serves when the zone names none.
+pub const DEFAULT_VIEW: &str = "default";
+
+/// One provider a zone's records are written to, and the view it serves.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Target {
+    pub provider: String,
+    pub view: String,
+    /// `primary`, `mirror` or `view`.
+    pub role: &'static str,
 }
 
 /// The file.
@@ -122,10 +152,25 @@ impl Config {
         }
         for (z, e) in &self.zones {
             check_zone(z)?;
-            if let Some(p) = &e.provider {
+            let named = e.provider.iter().chain(e.mirrors.iter()).chain(e.views.values());
+            let mut seen = std::collections::BTreeSet::new();
+            for p in named {
                 if !self.providers.contains_key(p) {
                     return Err(format!("zone {z}: provider `{p}` is not among the providers ({})", self.providers.keys().cloned().collect::<Vec<_>>().join(", ")));
                 }
+                if !seen.insert(p) {
+                    return Err(format!("zone {z}: the provider {p} is named twice (primary, mirrors, views) — a provider holds one view of a zone"));
+                }
+            }
+            if (!e.mirrors.is_empty() || !e.views.is_empty()) && e.provider.is_none() {
+                return Err(format!("zone {z}: mirrors and views need the zone's primary provider (provider:)"));
+            }
+            let own = e.view.as_deref().unwrap_or(DEFAULT_VIEW);
+            for v in e.view.iter().chain(e.views.keys()) {
+                check_name("view", v).map_err(|x| format!("zone {z}: {x}"))?;
+            }
+            if e.views.contains_key(own) {
+                return Err(format!("zone {z}: the view {own} is the primary's — name another in views:"));
             }
         }
         Ok(())
@@ -153,6 +198,17 @@ pub struct ZoneCtx {
     pub desired: Option<Desired>,
     /// The file the desired state was read from.
     pub file: Option<PathBuf>,
+    /// The providers its records are written to: the primary first, then
+    /// its mirrors, then the views' (one, `provider`, when --provider
+    /// names it or the zone has neither mirrors nor views).
+    pub targets: Vec<Target>,
+}
+
+impl ZoneCtx {
+    /// Several targets (mirrors or views)?
+    pub fn multi(&self) -> bool {
+        self.targets.len() > 1
+    }
 }
 
 /// RESOLVES a zone: from `file` (a desired-state file given), else the
@@ -200,7 +256,18 @@ pub fn zone_ctx(cfg: &Config, paths: &Paths, zone: Option<&str>, file: Option<&P
         (Some(a), _) | (None, Some(a)) => a,
         (None, None) => true,
     };
-    Ok(ZoneCtx { zone, provider, production, desired, file })
+    let primary_view = entry.and_then(|e| e.view.clone()).unwrap_or_else(|| DEFAULT_VIEW.to_string());
+    let mut targets = vec![Target { provider: provider.clone(), view: primary_view.clone(), role: "primary" }];
+    if let Some(e) = entry.filter(|e| e.provider.as_deref() == Some(provider.as_str()) || provider_flag.is_empty()) {
+        targets.extend(e.mirrors.iter().map(|m| Target { provider: m.clone(), view: primary_view.clone(), role: "mirror" }));
+        targets.extend(e.views.iter().map(|(v, p)| Target { provider: p.clone(), view: v.clone(), role: "view" }));
+    }
+    if !provider_flag.is_empty() {
+        // --provider: that one target, serving its view
+        let one = targets.iter().find(|t| t.provider == provider).cloned().unwrap_or(Target { provider: provider.clone(), view: primary_view, role: "primary" });
+        targets = vec![one];
+    }
+    Ok(ZoneCtx { zone, provider, production, desired, file, targets })
 }
 
 #[cfg(test)]
@@ -250,5 +317,29 @@ mod tests {
         assert_eq!(zone_ctx(&c, &p, Some("other.net"), None, "lab").unwrap().provider, "lab");
         assert!(zone_ctx(&c, &p, Some("other.net"), None, "nope").is_err());
         assert!(zone_ctx(&c, &p, None, None, "").is_err());
+    }
+
+    // tests: plan zone
+    // tests: apply zone
+    #[test]
+    fn a_zone_on_several_providers_has_a_target_each_with_its_view() {
+        let y = "providers:\n  a: { kind: cloudns, auth_id_ref: 'env:A', auth_password_ref: 'env:P' }\n  b: { kind: cloudns, auth_id_ref: 'env:B', auth_password_ref: 'env:P' }\n  c: { kind: rfc2136, server: '127.0.0.1:53', key_name: k, secret_ref: 'env:T' }\nzones:\n  example.org: { provider: a, mirrors: [b], view: external, views: { internal: c } }\n";
+        let c: Config = serde_yaml::from_str(y).unwrap();
+        c.check().unwrap();
+        let d = tempfile::tempdir().unwrap();
+        let p = Paths::new(d.path(), d.path(), "");
+        let z = zone_ctx(&c, &p, Some("example.org"), None, "").unwrap();
+        assert_eq!(z.targets.iter().map(|t| (t.provider.as_str(), t.view.as_str(), t.role)).collect::<Vec<_>>(), [("a", "external", "primary"), ("b", "external", "mirror"), ("c", "internal", "view")]);
+        assert!(z.multi());
+        let one = zone_ctx(&c, &p, Some("example.org"), None, "c").unwrap();
+        assert_eq!(one.targets.iter().map(|t| (t.provider.as_str(), t.view.as_str())).collect::<Vec<_>>(), [("c", "internal")]);
+        for (what, bad) in [
+            ("a provider twice", y.replace("mirrors: [b]", "mirrors: [b, c]")),
+            ("an unknown mirror", y.replace("mirrors: [b]", "mirrors: [x]")),
+            ("the primary's view again", y.replace("views: { internal: c }", "views: { external: c }")),
+            ("mirrors without a primary", y.replace("provider: a, ", "")),
+        ] {
+            assert!(serde_yaml::from_str::<Config>(&bad).map_err(|e| e.to_string()).and_then(|c| c.check()).is_err(), "{what}");
+        }
     }
 }
