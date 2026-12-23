@@ -40,7 +40,7 @@ tasks:
   depends_on: [start-the-fake-estate]
   command: >-
     set -e; z=lab.example.net; cp "${WORK}/fake/state.json" "${WORK}/s0.json";
-    aoex dnsm create record --zone $z --name www --type A --value 192.0.2.7 --ttl 300 2> "${WORK}/dry.err"; grep -q '^DNSM8120I .*DRY RUN: nothing changed — aoex dnsm create record: add www 300 A 192.0.2.7 at cloudns for lab.example.net, digest [0-9a-f]\{12\}$' "${WORK}/dry.err";
+    aoex dnsm create record --zone $z --name www --type A --value 192.0.2.7 --ttl 300 2> "${WORK}/dry.err"; grep -q '^DNSM8120I .*DRY RUN: nothing changed — aoex dnsm create record: add www 300 A 192.0.2.7 at cloudns for lab.example.net, digest [0-9a-f]\{12\}; the right: change on ao:dnsm:zone:lab.example.net$' "${WORK}/dry.err";
     cmp -s "${WORK}/s0.json" "${WORK}/fake/state.json";
     aoex dnsm create record --zone $z --name www --type A --value 192.0.2.7 --ttl 300 --dry-run false 2> "${WORK}/add.err"; grep -q '^DNSM1010I create record lab.example.net: 1 of 1 change(s) made at cloudns' "${WORK}/add.err";
     aoex dnsm create record --zone $z --name www.lab.example.net. --type a --value 192.0.2.7 --ttl 300 --dry-run false 2> "${WORK}/again.err"; grep -q '^DNSM1021I nothing to change in lab.example.net' "${WORK}/again.err";
