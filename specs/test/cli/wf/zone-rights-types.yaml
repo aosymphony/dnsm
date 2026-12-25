@@ -6,7 +6,7 @@
 # a stand-in here) — allowed: made, the answer named (DNSM1029I); refused
 # (a deny on exactly that object): DNSM1028E names the object and how an
 # administrator grants it, nothing sent to the provider, no audit line;
-# the setting dnsm.zone-rights off: not asked. A dry run names the right it
+# the setting dnsm.zones.rights off: not asked. A dry run names the right it
 # will need. The record types beyond the nine read and checked in their one
 # canonical form: an ALIAS at the apex of the lab zone made at the ClouDNS
 # stand-in, an ALIAS beside an A refused before anything is sent, a TLSA
@@ -49,9 +49,9 @@ tasks:
     rc=0; aoex dnsm delete record --zone $z --name r1 --type A --dry-run false 2> "${WORK}/no.err" || rc=$?; cat "${WORK}/no.err"; test "$rc" -eq 3;
     grep -q '^DNSM1028E the zone.s right: dnsm-tester may not change the zone lab.example.net (ao:dnsm:zone:lab.example.net) — deny change on ao:dnsm:zone:lab.example.net; an administrator grants it: aoex usrm grant dnsm-tester --account-role <role> --on ao:dnsm:zone:lab.example.net$' "${WORK}/no.err";
     cmp -s "${WORK}/s0.json" "${WORK}/fake/state.json"; test "$(wc -l < "${AO_DATA}/dnsm/audit.jsonl")" -eq "$n0";
-    : > "${WORK}/zone-rights.log"; echo AO_DNSM_ZONE_RIGHTS=off >> "${AO_HOME}/config/dnsm/dnsm.env";
+    : > "${WORK}/zone-rights.log"; echo AO_DNSM_ZONES_RIGHTS=off >> "${AO_HOME}/config/dnsm/dnsm.env";
     aoex dnsm delete record --zone $z --name r1 --type A --dry-run false 2> "${WORK}/off.err"; grep -q '^DNSM1029I the zone.s right: zone rights off' "${WORK}/off.err"; test ! -s "${WORK}/zone-rights.log";
-    sed -i '/^AO_DNSM_ZONE_RIGHTS=off$/d' "${AO_HOME}/config/dnsm/dnsm.env"; : > "${WORK}/zone-deny"
+    sed -i '/^AO_DNSM_ZONES_RIGHTS=off$/d' "${AO_HOME}/config/dnsm/dnsm.env"; : > "${WORK}/zone-deny"
 - name: alias-at-the-apex-and-types-refused-before-a-call
   depends_on: [the-zones-right-asked-allowed-refused-off]
   command: >-

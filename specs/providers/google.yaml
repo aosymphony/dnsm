@@ -9,8 +9,8 @@ provider: google
 title: Google Cloud DNS
 vendor: Google
 what: "the DNS service of Google Cloud — managed zones of resource record sets in a project, changed by changes that become done on all its name servers; dnsm lists the managed zones, reads and writes their record sets"
-class: dns-ipam
-subclass: dns
+class: identity
+also: [dns-ipam]
 version: 0.1.0
 state: partial
 licence: MPL-2.0
