@@ -154,7 +154,7 @@ impl Http {
     }
 
     /// `text` with every secret struck.
-    pub fn redact(&self, text: &str) -> String {
+    pub fn without_secrets(&self, text: &str) -> String {
         let mut t = text.to_string();
         for s in self.secrets.lock().unwrap_or_else(|e| e.into_inner()).iter() {
             if t.contains(s.as_str()) {
@@ -191,7 +191,7 @@ impl Http {
         let mut attempt = 0;
         loop {
             let req = make()?;
-            let mut rep = self.once(&req).map_err(|e| self.redact(&format!("{} {what}: {e}", self.kind)))?;
+            let mut rep = self.once(&req).map_err(|e| self.without_secrets(&format!("{} {what}: {e}", self.kind)))?;
             if limited(&rep) && attempt < self.retries {
                 attempt += 1;
                 std::thread::sleep(rep.retry_after.map(|d| d.max(pause)).unwrap_or(pause).min(MAX_PAUSE));
@@ -217,7 +217,7 @@ impl Http {
             s.push_str(&m);
         }
         s.push_str(&rep.tries());
-        self.redact(&s)
+        self.without_secrets(&s)
     }
 }
 
