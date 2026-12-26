@@ -47,7 +47,7 @@ pub struct Env {
     pub aoex: String,
     /// Whether a change asks the account plane for the `change` permission
     /// on the zone's object `ao:dnsm:zone:<zone>` (setting
-    /// dnsm.zone-rights, default on).
+    /// dnsm.zones.rights, default on).
     pub zone_rights: bool,
 }
 
@@ -66,7 +66,7 @@ impl Env {
                 a
             }
         };
-        let zone_rights = !matches!(setting("AO_DNSM_ZONE_RIGHTS").trim(), "off" | "false" | "0");
+        let zone_rights = !matches!(setting("AO_DNSM_ZONES_RIGHTS").trim(), "off" | "false" | "0");
         Env { paths: Paths::new(&home, &data, &setting("AO_DNSM_CONFIG_FILE")), timeout, aoex, zone_rights }
     }
 }
@@ -667,11 +667,11 @@ pub fn zone_object(zone: &str) -> String {
 /// THE RIGHT ON THE ZONE: `aoex usrm check access --account <the caller>
 /// --permission change --on ao:dnsm:zone:<zone>` — the account plane's
 /// compiled rights table decides (an open estate allows). Refused: why.
-/// Asked for every change, production or not, unless dnsm.zone-rights is
+/// Asked for every change, production or not, unless dnsm.zones.rights is
 /// off.
 fn zone_right(env: &Env, z: &ZoneCtx) -> Result<String, Fail> {
     if !env.zone_rights {
-        return Ok("zone rights off (dnsm.zone-rights)".into());
+        return Ok("zone rights off (dnsm.zones.rights)".into());
     }
     let account = audit::account();
     let object = zone_object(&z.zone);

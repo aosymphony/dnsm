@@ -66,6 +66,6 @@ records:
 | `dnsm.config.file` | `AO_DNSM_CONFIG_FILE` | (empty) = `$AO_HOME/config/dnsm/dnsm.yaml` | the file of providers and zones; `zones/` beside it |
 | `dnsm.provider.timeout` | `AO_DNSM_PROVIDER_TIMEOUT` | 30 | seconds a provider's call may take (1–600); a name server's answer waits at most 10 |
 | `dnsm.four-eyes.aoex` | `AO_DNSM_FOUR_EYES_AOEX` | `aoex` | the program four eyes are asked through (`usrm authorize`) |
-| `dnsm.zone-rights` | `AO_DNSM_ZONE_RIGHTS` | `on` | on: every change asks `usrm check access … --permission change --on ao:dnsm:zone:<zone>`; off: the command's right alone |
+| `dnsm.zones.rights` | `AO_DNSM_ZONES_RIGHTS` | `on` | on: every change asks `usrm check access … --permission change --on ao:dnsm:zone:<zone>`; off: the command's right alone |
 
 - In `$AO_HOME/config/dnsm/dnsm.env`; the process environment wins; a change applies at the next command.

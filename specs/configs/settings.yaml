@@ -56,12 +56,12 @@ settings:
       changes=<digest> --grade change --plan-digest <digest> --four-eyes true`): the fleet's dispatcher. A test names a
       stand-in here; an estate leaves it.
     applies: [next-command]
-  - key: dnsm.zone-rights
+  - key: dnsm.zones.rights
     group: security
     scope: estate
     store: env-file
     file: config/dnsm/dnsm.env
-    env: AO_DNSM_ZONE_RIGHTS
+    env: AO_DNSM_ZONES_RIGHTS
     label: rights per zone
     type: string
     default: 'on'

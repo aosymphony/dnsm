@@ -13,7 +13,7 @@ class: dns-ipam
 subclass: dns
 version: 0.1.0
 supports:
-  - "PowerDNS Authoritative 5.0 (tested 5.0.11, sqlite3 backend)"
+  - "PowerDNS Authoritative 5.0.11, sqlite3 backend (tested)"
 state: live
 licence: MPL-2.0
 docs: [docs/md/providers.md]
