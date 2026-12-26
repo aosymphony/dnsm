@@ -1,4 +1,4 @@
-# ao-dnsm — DNS management
+# dnsm — DNS management
 
 **The estate's zones and records at their DNS providers, kept as desired state: a zone's records are written down in a file, `plan` says how the provider differs, `apply` makes it so — a dry run unless told, four eyes for a production zone, every change a line of a hash-chained audit — and `check` asks the zone's own name servers until they all answer it.**
 

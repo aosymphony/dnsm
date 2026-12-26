@@ -9,7 +9,7 @@ topic: scripts
 
 ## The entry point
 
-- `scripts/aoex.sh` delegates every verb to the fleet driver: [the entry point](../../../ao/docs/md/scripts.md#the-entry-point).
+- `scripts/aoex.sh` delegates every command to the fleet driver: [the entry point](../../../ao/docs/md/scripts.md#the-entry-point).
 
 ```sh
 aoex sdlc run test --family dnsm            # the shell scenario suite
@@ -38,4 +38,4 @@ aoex sdlc run example --family dnsm --name zone-records
 | `specs/test/cli/fixtures/standins/cloudns-api.py` | a stand-in of the ClouDNS API on the loopback: the zones in a JSON state file, ClouDNS's answer shapes and refusal words |
 | `specs/test/cli/fixtures/standins/dns-standin.py` | an authoritative name server stand-in answering from the same state (stale while a marker file exists) |
 | `specs/test/cli/fixtures/standins/aoex-four-eyes` | a stand-in of `aoex usrm authorize --four-eyes true` |
-| `specs/example/fixtures/bind.sh` | BIND 9.20 in podman for one run: authoritative for one zone, TSIG-signed updates and transfers for the key ao-dnsm |
+| `specs/example/fixtures/bind.sh` | BIND 9.20 in podman for one run: authoritative for one zone, TSIG-signed updates and transfers for the key dnsm |

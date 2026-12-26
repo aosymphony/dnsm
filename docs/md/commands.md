@@ -228,4 +228,4 @@ aoex dnsm export zone --zone Z [--from provider|desired] [--format yaml|bind] [-
 
 ## set policy, get policy
 
-- The fleet's parameter policies (ao-clap policy-lib), as every family: `aoex dnsm set policy --command "list records" --name <n> --zone aomation.net --type CNAME --output json`, read back with `get policy`.
+- The fleet's parameter policies (clap policy-lib), as every family: `aoex dnsm set policy --command "list records" --name <n> --zone aomation.net --type CNAME --output json`, read back with `get policy`.
