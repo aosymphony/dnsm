@@ -47,11 +47,11 @@ dnsm-powerdns = { path = "lib/powerdns" }
 dnsm-infoblox = { path = "lib/infoblox" }
 dnsm-cloud   = { path = "lib/cloud" }
 # THE FLEET POLICY and the CLI surface spec (gen-specs-cli), as every family
-command-spec = { git = "https://github.com/aosymphony/clap.git", tag = "v1.1.77", features = ["clap-bridge"] }
+command-spec = { git = "https://github.com/aosymphony/clap.git", tag = "v1.1.78", features = ["clap-bridge"] }
 # the fleet primitives: secret references (env:, file:, safe://, vault:, credential:), the hash-chained journal, AWS SigV4 (Route 53)
-fndn-prim    = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.77", features = ["journal", "sigv4"] }
+fndn-prim    = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.78", features = ["journal", "sigv4"] }
 # THE AO TLS provider (aws-lc-rs, hybrid post-quantum key exchange first) under the providers' HTTP
-fndn-tls     = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.77" }
+fndn-tls     = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.78" }
 clap         = { version = "4", features = ["derive", "env", "string"] }
 clap_mangen  = "0.2"
 serde        = { version = "1", features = ["derive"] }
