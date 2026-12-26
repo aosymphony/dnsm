@@ -184,7 +184,7 @@ enum ListCmd {
         #[arg(long, value_enum, value_name = "OUTPUT", default_value = "text")]
         output: Output,
     },
-    /// The provider kinds dnsm knows (cloudns live, rfc2136 built; powerdns, route53, infoblox designs) and the providers dnsm.yaml configures.
+    /// The provider kinds dnsm knows (cloudns live; rfc2136, powerdns and infoblox built; route53 a design) and the providers dnsm.yaml configures.
     ///
     /// No provider is spoken to and no secret read: the kinds with their
     /// state and keys, each configured provider with its kind and the

@@ -1,0 +1,92 @@
+# AO workflow — scenario: infoblox-wapi
+#
+# THE INFOBLOX PROVIDER AGAINST A WAPI STAND-IN: an Infoblox NIOS grid's
+# WAPI (v2.12) is played on the loopback by standins/infoblox-wapi.py — one
+# view `default`, the zones ddi.test and lab.ddi.test as record objects,
+# basic authentication on every call. dnsm lists the kind (built) and the
+# view's zones, reads the zone's objects (a record without its own ttl with
+# the zone's default), imports it, plans and applies a desired state of
+# every managed type as POSTs; a record is created, its time to live set
+# (PUT with use_ttl), it is deleted (DELETE by its _ref); a refused login is
+# said with its meaning and without the password. Not an appliance: the
+# WAPI's shapes as its reference documents them.
+name: infoblox-wapi
+description: |-
+  Scenario: dnsm against an Infoblox WAPI stand-in through the infoblox provider — list providers (infoblox built), list zones of the view, import, plan + apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as POSTs, create record, set ttl (PUT use_ttl), delete record (DELETE by _ref), plan clean, a refused login (401) with its meaning and no password in any output.
+runner: shell
+variables:
+  WORK: ''   # the scratch for captures. Required.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+tier: single-fake
+audience: quick
+kinds: [cli, integration]
+tasks:
+- name: start-the-wapi
+  command: >-
+    set -e; mkdir -p "${WORK}" "${HOME}"; bash "${REPO}/specs/test/cli/fixtures/infoblox-estate.sh" start "${WORK}/ib"
+- name: zones-and-records
+  depends_on: [start-the-wapi]
+  command: >-
+    set -e;
+    aoex dnsm list providers > "${WORK}/prov.txt"; cat "${WORK}/prov.txt"; grep -q '^infoblox  *built ' "${WORK}/prov.txt"; test ! -s "${WORK}/ib/api.log";
+    aoex dnsm list zones > "${WORK}/zones.txt"; cat "${WORK}/zones.txt"; grep -q '^ddi.test  *grid  *infoblox ' "${WORK}/zones.txt"; grep -q '^lab.ddi.test  *grid  *infoblox ' "${WORK}/zones.txt";
+    aoex dnsm list records --zone ddi.test > "${WORK}/r0.txt"; cat "${WORK}/r0.txt";
+    grep -q '^@  *3600  *NS  *ns1.ddi.test' "${WORK}/r0.txt"; grep -q '^ns1  *300  *A  *192.0.2.53' "${WORK}/r0.txt";
+    grep -q '^GET zone_auth$' "${WORK}/ib/api.log"; grep -q '^GET record:ptr$' "${WORK}/ib/api.log"
+- name: import-plan-apply
+  depends_on: [zones-and-records]
+  command: >-
+    set -e; f="${AO_HOME}/config/dnsm/zones/ddi.test.yaml";
+    aoex dnsm import zone --zone ddi.test --from provider 2> "${WORK}/imp.err"; cat "${WORK}/imp.err"; grep -q 'imported ddi.test: 2 record(s) from the provider grid' "${WORK}/imp.err";
+    long="$(python3 -c 'print("k=" + "x" * 300)')";
+    printf '%s\n' '- { name: www, type: A, values: [192.0.2.1, 192.0.2.2], ttl: 60 }' '- { name: www, type: AAAA, value: "2001:db8::1" }' '- { name: wiki, type: CNAME, value: www.ddi.test }'
+    "- { name: txt, type: TXT, value: '$long' }" "- { name: '@', type: MX, value: '10 mail.ddi.test' }" "- { name: _sip._tcp, type: SRV, value: '10 5 5060 sip.ddi.test' }"
+    "- { name: '@', type: CAA, value: '0 issue \"letsencrypt.org\"' }" '- { name: 1.2, type: PTR, value: www.ddi.test }' >> "$f";
+    aoex dnsm plan zone --zone ddi.test 2> "${WORK}/plan.err" > /dev/null; cat "${WORK}/plan.err"; grep -q 'plan ddi.test: 9 change(s), 2 unchanged' "${WORK}/plan.err";
+    aoex dnsm apply zone --zone ddi.test --dry-run false 2> "${WORK}/ap.err"; cat "${WORK}/ap.err";
+    grep -q '^DNSM1010I apply zone ddi.test: 9 of 9 change(s) made at grid' "${WORK}/ap.err"; ! grep -q DNSM1011W "${WORK}/ap.err" || exit 1;
+    test "$(grep -c '^POST record:' "${WORK}/ib/api.log")" -eq 9;
+    aoex dnsm plan zone --zone ddi.test 2> "${WORK}/again.err" > /dev/null; grep -q 'plan ddi.test: 0 change(s), 11 unchanged' "${WORK}/again.err";
+    python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["zones"]["ddi.test"]["records"].values(); t=[r for r in s if r["type"]=="record:txt"][0];
+    assert len(t["text"]) == 302 and t["use_ttl"] is True, t; m=[r for r in s if r["type"]=="record:mx"][0]; assert m["preference"] == 10 and m["mail_exchanger"] == "mail.ddi.test", m' "${WORK}/ib/state.json"
+- name: create-ttl-delete
+  depends_on: [import-plan-apply]
+  command: >-
+    set -e;
+    aoex dnsm create record --zone ddi.test --name app --type A --value 192.0.2.80 --ttl 300 --dry-run false 2> "${WORK}/cr.err"; cat "${WORK}/cr.err";
+    out=$(aoex dnsm list records --zone ddi.test --name app); grep -q '^app  *300  *A  *192.0.2.80' <<<"$out";
+    aoex dnsm set ttl --zone ddi.test --name app --type A --ttl 900 --dry-run false 2> "${WORK}/ttl.err"; cat "${WORK}/ttl.err"; grep -q '^DNSM1008I applied: set-ttl app A ' "${WORK}/ttl.err";
+    grep -q '^PUT record:a$' "${WORK}/ib/api.log";
+    out=$(aoex dnsm list records --zone ddi.test --name app); grep -q '^app  *900  *A ' <<<"$out";
+    aoex dnsm delete record --zone ddi.test --name app --type A --dry-run false 2> /dev/null; grep -q '^DELETE record:a$' "${WORK}/ib/api.log";
+    out=$(aoex dnsm list records --zone ddi.test); ! grep -q '^app ' <<<"$out" || exit 1;
+    aoex dnsm plan zone --zone ddi.test 2> "${WORK}/p2.err" > /dev/null; grep -q 'plan ddi.test: 0 change(s)' "${WORK}/p2.err"
+- name: a-refused-login
+  depends_on: [create-ttl-delete]
+  command: >-
+    set -e; S="${WORK}/ib/secrets";
+    cp -p "$S/infoblox-password" "$S/pw.kept"; ( umask 077; echo 'wrong-pa55' > "$S/infoblox-password" );
+    rc=0; aoex dnsm list records --zone ddi.test > /dev/null 2> "${WORK}/badlogin.err" || rc=$?; cat "${WORK}/badlogin.err"; test "$rc" -eq 3;
+    grep -q 'HTTP 401 Authorization Required — the login is not one the grid knows' "${WORK}/badlogin.err";
+    cp -p "$S/pw.kept" "$S/infoblox-password";
+    ! grep -rqF -e 'fake-wapi:pa55' -e 'wrong-pa55' "${WORK}"/*.err "${WORK}"/*.txt "${WORK}/ib/api.log" "${AO_DATA}"
+- name: stop-the-wapi
+  depends_on: [a-refused-login]
+  command: >-
+    bash "${REPO}/specs/test/cli/fixtures/infoblox-estate.sh" stop "${WORK}/ib"
+edges:
+- from: start-the-wapi
+  to: zones-and-records
+- from: zones-and-records
+  to: import-plan-apply
+- from: import-plan-apply
+  to: create-ttl-delete
+- from: create-ttl-delete
+  to: a-refused-login
+- from: a-refused-login
+  to: stop-the-wapi

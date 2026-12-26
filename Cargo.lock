@@ -85,6 +85,8 @@ dependencies = [
  "command-spec",
  "dnsm-cloudns",
  "dnsm-core",
+ "dnsm-infoblox",
+ "dnsm-powerdns",
  "dnsm-rfc2136",
  "fndn-prim",
  "msgh-lib",
@@ -439,6 +441,38 @@ dependencies = [
  "sha2",
  "tempfile",
  "time",
+ "zeroize",
+]
+
+[[package]]
+name = "dnsm-infoblox"
+version = "1.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "dnsm-core",
+ "fndn-tls",
+ "rustls-native-certs",
+ "rustls-pki-types",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "tempfile",
+ "ureq",
+ "zeroize",
+]
+
+[[package]]
+name = "dnsm-powerdns"
+version = "1.0.0"
+dependencies = [
+ "dnsm-core",
+ "fndn-tls",
+ "rustls-native-certs",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "tempfile",
+ "ureq",
  "zeroize",
 ]
 
