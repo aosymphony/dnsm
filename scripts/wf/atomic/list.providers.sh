@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # list providers.sh — standalone shell form of ../../../specs/run/wf/atomic/list.providers.yaml.
-# The provider kinds dnsm knows (cloudns live, rfc2136 built;
-# powerdns, route53, infoblox designs) and the providers dnsm.yaml
-# configures
+# The provider kinds dnsm knows (cloudns live; rfc2136, powerdns,
+# infoblox, route53, azure, google and cloudflare built) and the
+# providers dnsm.yaml configures
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
 # --output, --time-limit, --memory-limit

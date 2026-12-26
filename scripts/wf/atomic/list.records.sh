@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # list records.sh — standalone shell form of ../../../specs/run/wf/atomic/list.records.yaml.
 # A zone's records at its provider: name, ttl, type, value — the types
-# dnsm manages (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR)
+# dnsm manages (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR, HTTPS,
+# SVCB, TLSA, SSHFP, NAPTR, DS, ALIAS)
 # 1 step(s).
 # Required (export as environment variables): ZONE
 # Optional (--flag, or environment variable): --workflow, --workload,
