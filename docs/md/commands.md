@@ -230,7 +230,7 @@ aoex dnsm check drift [--zone Z] [--notify true|false] [--output …]
 
 - Every zone with a desired-state file (or one) planned at every target; drift said (DNSM1030W) and told through the notifier (`dnsm.zone.drift`, its end `dnsm.zone.drift.resolved`) unless `--notify false`.
 - The table: ZONE, PROVIDER, DRIFT, CHANGES, DIGEST, NOTIFIED. Exit 0 no drift; 1 drift or a zone not read.
-- On a schedule: `aoex wfen create schedule --card "check drift" --every 1h`.
+- On a schedule: `aoex wfen define schedule --schedule dns-drift --calendar 'every 1h'`, then `aoex wfen schedule map assign --family dnsm --command 'check drift' --schedule dns-drift`.
 
 ## import zone
 

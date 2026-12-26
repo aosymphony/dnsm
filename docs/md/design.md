@@ -5,7 +5,7 @@ topic: dns
 
 # DNS management as desired state
 
-*The design of the family dnsm: what it manages, how a zone's records are kept as desired state, the plan and its order, four eyes and the rights per zone, the audit, a zone on several providers and its views, drift, the check against the name servers, DNSSEC, and the library cert's dns-01 stands on.*
+*The design of the family dnsm: what it manages, how a zone's records are kept as desired state, the plan and its order, four eyes and the rights per zone, the audit, a zone on several providers and its views, drift, the check against the name servers, DNSSEC, and the library cert's dns-01 can use.*
 
 ## The objects
 
@@ -77,7 +77,7 @@ Every record is held in one form, whichever provider or file it came from, so th
 ## Drift
 
 - `check drift` plans every zone with a desired-state file (every target): a zone whose providers differ from its file has DRIFTED (DNSM1030W, exit 1); nothing is changed.
-- It runs on a schedule as its card: `aoex wfen create schedule --card "check drift" --every 1h`.
+- It runs on a schedule as its card: `aoex wfen define schedule --schedule dns-drift --calendar 'every 1h'`, then `aoex wfen schedule map assign --family dnsm --command 'check drift' --schedule dns-drift`.
 - Drift is told through the notifier (family ntfr, `aoex ntfr send`): the event `dnsm.zone.drift` (warning; the zone as its label, the changes and the digest in the text, one alert per zone by its dedup key) and, the first run the zone holds its file again, `dnsm.zone.drift.resolved`; what was told is kept in `$AO_DATA/dnsm/drift.json`. `--notify false` tells nobody.
 - A zone whose provider cannot be read is said and counted (exit 1), never drift.
 
@@ -123,13 +123,10 @@ Every record is held in one form, whichever provider or file it came from, so th
 - The value is read when the provider is made, held for the command, never printed, never in a message, never in the audit.
 - `list providers` shows the references, never a value, and reads no secret.
 
-## The library cert stands on
+## The library cert uses
 
-- cert's ACME dns-01 driver carries its own ClouDNS and RFC 2136 clients; dnsm took them over (`dnsm-cloudns`, `dnsm-rfc2136`, the DNS messages in `dnsm_core::wire`) and widened them from one TXT record to every managed type.
 - `dnsm_core::challenge` is the hook a dns-01 order needs: `set_txt` (the record added beside what the name holds) and `clear_txt` (exactly that record removed, found by its value).
-- Once cert depends on dnsm-core and the provider crates, its own copies go: one client per provider in the fleet ([the follow-up](#the-follow-up)).
-
-## The follow-up
-
-- cert's dns-01 on dnsm's library: cert-drv-acme depends on dnsm-core, dnsm-cloudns and dnsm-rfc2136 (all MPL-2.0, open); its `DnsProvider` becomes `dnsm_core::Provider` through `dnsm_core::challenge`; its connection's `dns01:` block keeps its keys (the provider entries are the same keys); cert's `dns01/cloudns.rs`, `rfc2136.rs`, `wire.rs` are removed; cert's audit stays its own.
-- The estate's planned DNS work as desired-state changes of `aomation.net` ([specs/example/zones/](../../specs/example/zones/)): the wiki and `*.apps` CNAMEs, the floating-address switch of the GUI names, the MailerSend records — each a change of the file, a plan, an approval of its digest, an apply, a check.
+- cert's ACME driver depends on dnsm-core, dnsm-cloudns and dnsm-rfc2136 (all MPL-2.0, open): its dns-01 provider kind `dnsm` names a provider of dnsm.yaml (`cert/lib/acme/src/dns01/dnsm.rs`), so an order writes its challenge record with dnsm's client and login.
+- cert's own ClouDNS and RFC 2136 clients (`dns01/cloudns.rs`, `rfc2136.rs`, `wire.rs`) are still there beside it; dnsm's were taken over from them and widened from one TXT record to every managed type.
+- Not done: removing cert's own copies, so that the fleet has one client per provider.
+- cert's audit stays its own.
