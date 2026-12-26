@@ -8,10 +8,12 @@ pub mod challenge;
 pub mod check;
 pub mod config;
 pub mod desired;
+pub mod dnssec;
 pub mod model;
 pub mod plan;
 pub mod provider;
 pub mod secret;
+pub mod svcb;
 pub mod wire;
 pub mod zonefile;
 

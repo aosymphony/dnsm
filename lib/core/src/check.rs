@@ -91,6 +91,9 @@ pub struct Answer {
 /// ASKS `server` for `name`'s records of `rtype` (`name` relative to
 /// `zone`, `@` the zone), not recursively.
 pub fn ask(server: SocketAddr, zone: &str, name: &str, rtype: RType, timeout: Duration) -> Result<(u8, Vec<String>), String> {
+    if !rtype.on_wire() {
+        return Err(format!("{rtype} is a provider's type — a name server answers the A and AAAA of its target; check those"));
+    }
     let q = wire::question(&fqdn(zone, name), rtype.code(), false)?;
     let a = wire::ask(server, &q, timeout)?;
     let mut v: Vec<String> = a.answers.iter().filter(|r| r.rtype == rtype.code()).filter_map(|r| r.text.clone()).collect();

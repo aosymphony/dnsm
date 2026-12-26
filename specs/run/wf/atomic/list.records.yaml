@@ -6,7 +6,7 @@ name: list records
 kind: atomic
 group: execute
 description: |-
-  A zone's records at its provider: name, ttl, type, value — the types dnsm manages (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR)
+  A zone's records at its provider: name, ttl, type, value — the types dnsm manages (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR, HTTPS, SVCB, TLSA, SSHFP, NAPTR, DS, ALIAS)
 runner: shell
 parameters:
   ZONE: {required: true}
@@ -14,7 +14,7 @@ variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
   ZONE: ''  # The zone (aomation.net)
-  TYPE: ''  # Only records of this type (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR); empty = every type
+  TYPE: ''  # Only records of this type (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR, HTTPS, SVCB, TLSA, SSHFP, NAPTR, DS, ALIAS); empty = every type
   NAME: ''  # Only records of this name (relative to the zone, @ the zone itself, or the full name); empty = every name
   PROVIDER: ''  # The provider; empty = the zone's (its file, dnsm.yaml)
   OUTPUT: 'text'  # text for a person, json for a program, yaml — text | json | yaml

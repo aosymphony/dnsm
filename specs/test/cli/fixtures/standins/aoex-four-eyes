@@ -6,7 +6,19 @@
 #   --approval <id> = $FOUR_EYES_GRANTED's content and --param changes=<digest> = $FOUR_EYES_DIGEST's
 #                                          {"allowed": true, "via": "four eyes: approval of …"}
 #   otherwise                              {"allowed": false, "reason": …}, exit 3
+#
+# and of `aoex usrm check access … --on ao:dnsm:zone:<zone>` (the zone's right):
+# every call one line in $ZONE_RIGHTS_LOG; refused (exit 3) when the object is a
+# line of $ZONE_DENY, else allowed.
 set -uo pipefail
+if [ "${1:-}" = usrm ] && [ "${2:-}" = check ] && [ "${3:-}" = access ]; then
+  [ -n "${ZONE_RIGHTS_LOG:-}" ] && printf '%s\n' "$*" >> "$ZONE_RIGHTS_LOG"
+  on=""; while [ $# -gt 0 ]; do case "$1" in --on) on="$2"; shift 2 ;; *) shift ;; esac; done
+  if [ -s "${ZONE_DENY:-/nonexistent}" ] && grep -qxF "$on" "$ZONE_DENY"; then
+    echo "{\"allowed\": false, \"why\": \"deny change on $on\"}"; exit 3
+  fi
+  echo "{\"allowed\": true, \"why\": \"role operator on ao\"}"; exit 0
+fi
 [ -n "${FOUR_EYES_LOG:-}" ] && printf '%s\n' "$*" >> "$FOUR_EYES_LOG"
 [ "${1:-}" = usrm ] && [ "${2:-}" = authorize ] || { echo "aoex-four-eyes: only 'usrm authorize'" >&2; exit 2; }
 approval=""; changes=""

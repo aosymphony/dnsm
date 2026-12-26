@@ -434,6 +434,7 @@ name = "dnsm-core"
 version = "1.0.0"
 dependencies = [
  "aws-lc-rs",
+ "base64 0.22.1",
  "fndn-prim",
  "serde",
  "serde_json",

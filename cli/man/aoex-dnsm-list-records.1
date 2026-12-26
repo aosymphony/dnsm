@@ -2,11 +2,11 @@
 .el .ds Aq '
 .TH aoex-dnsm-list-records 1  "aoex-dnsm-list-records " 
 .SH NAME
-aoex\-dnsm\-list\-records \- A zone\*(Aqs records at its provider: name, ttl, type, value — the types dnsm manages (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR)
+aoex\-dnsm\-list\-records \- A zone\*(Aqs records at its provider: name, ttl, type, value — the types dnsm manages (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR, HTTPS, SVCB, TLSA, SSHFP, NAPTR, DS, ALIAS)
 .SH SYNOPSIS
 \fBaoex\-dnsm\-list\-records\fR <\fB\-\-zone\fR> [\fB\-\-type\fR] [\fB\-\-name\fR] [\fB\-\-provider\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
-A zone\*(Aqs records at its provider: name, ttl, type, value — the types dnsm manages (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR).
+A zone\*(Aqs records at its provider: name, ttl, type, value — the types dnsm manages (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR, HTTPS, SVCB, TLSA, SSHFP, NAPTR, DS, ALIAS).
 .PP
 Read only. Each record says whether the zone\*(Aqs desired\-state file names its set (`managed`), and the provider\*(Aqs id where it has one. Exit 0; 3 the zone, the configuration or the provider does not hold.
 .SH OPTIONS
@@ -15,7 +15,7 @@ Read only. Each record says whether the zone\*(Aqs desired\-state file names its
 The zone (aomation.net)
 .TP
 \fB\-\-type\fR \fI<TYPE>\fR [default: ]
-Only records of this type (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR); empty = every type
+Only records of this type (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR, HTTPS, SVCB, TLSA, SSHFP, NAPTR, DS, ALIAS); empty = every type
 .TP
 \fB\-\-name\fR \fI<NAME>\fR [default: ]
 Only records of this name (relative to the zone, @ the zone itself, or the full name); empty = every name

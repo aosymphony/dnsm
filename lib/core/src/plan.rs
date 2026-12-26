@@ -99,6 +99,25 @@ pub fn digest(zone: &str, changes: &[Change]) -> String {
     h.finalize().iter().take(6).map(|b| format!("{b:02x}")).collect()
 }
 
+/// THE DIGEST OF SEVERAL TARGETS' PLANS (a zone with mirrors or views):
+/// one approval covers exactly these changes at exactly these providers.
+/// `parts`: each target's name and its plan's digest; empty when no plan
+/// changes anything.
+pub fn digest_of_targets(zone: &str, parts: &[(String, String)]) -> String {
+    if parts.len() == 1 {
+        return parts[0].1.clone();
+    }
+    if parts.iter().all(|(_, d)| d.is_empty()) {
+        return String::new();
+    }
+    let mut h = Sha256::new();
+    h.update(zone.as_bytes());
+    for (t, d) in parts {
+        h.update(format!("\n{t} {d}").as_bytes());
+    }
+    h.finalize().iter().take(6).map(|b| format!("{b:02x}")).collect()
+}
+
 /// PLANS `desired` against what the provider holds (`actual`).
 pub fn plan(desired: &Desired, actual: &[Record]) -> Plan {
     let zone = desired.zone.clone();

@@ -17,7 +17,7 @@ variables:
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
   ZONE: ''  # The zone (aomation.net)
   NAME: ''  # The name (relative to the zone, @ the zone itself, or the full name)
-  TYPE: ''  # The type: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR
+  TYPE: ''  # The type: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR, HTTPS, SVCB, TLSA, SSHFP, NAPTR, DS, ALIAS
   VALUE: ''  # Only this value; empty = every value of the name and type
   PROVIDER: ''  # The provider; empty = the zone's
   DRY_RUN: 'true'  # true (the default) = plan and say what would change, change nothing; false = make the change — true | false

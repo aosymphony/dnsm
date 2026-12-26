@@ -18,7 +18,7 @@ variables:
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
   ZONE: ''  # The zone (aomation.net)
   NAME: ''  # The name (relative to the zone, @ the zone itself, or the full name)
-  TYPE: ''  # The type: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR
+  TYPE: ''  # The type: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR, HTTPS, SVCB, TLSA, SSHFP, NAPTR, DS, ALIAS
   VALUE: ''  # The value in its type's form
   TTL: '3600'  # The time to live, seconds (ClouDNS takes 60, 300, 900, 1800, 3600, …)
   PROVIDER: ''  # The provider; empty = the zone's

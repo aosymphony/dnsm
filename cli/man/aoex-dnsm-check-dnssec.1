@@ -1,0 +1,43 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-dnsm-check-dnssec 1  "aoex-dnsm-check-dnssec " 
+.SH NAME
+aoex\-dnsm\-check\-dnssec \- The zone\*(Aqs DNSSEC: its keys as every authoritative server answers them, whether each signs, the parent\*(Aqs DS — and whether the chain holds
+.SH SYNOPSIS
+\fBaoex\-dnsm\-check\-dnssec\fR <\fB\-\-zone\fR> [\fB\-\-nameservers\fR] [\fB\-\-parent\-nameservers\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+The zone\*(Aqs DNSSEC: its keys as every authoritative server answers them, whether each signs, the parent\*(Aqs DS — and whether the chain holds.
+.PP
+Each server is asked the zone\*(Aqs DNSKEY and its SOA with the DO bit (the signatures come along); the parent\*(Aqs servers (\-\-parent\-nameservers, else the parent zone\*(Aqs NS records) its DS. The state: unsigned, unanchored (signed, the parent holds no DS: the DS to publish is said — `aoex dnsm create record \-\-zone <parent> \-\-name <label> \-\-type DS \-\-value …` where dnsm manages the parent), secure (a DS of the parent is the SHA\-1/256/384 digest of a key\-signing key), broken (the parent\*(Aqs DS name no key), inconsistent (servers differ, one does not sign). A read: nothing is changed. Exit 0 secure or unsigned; 1 unanchored, broken or inconsistent; 3 refused.
+.SH OPTIONS
+.TP
+\fB\-\-zone\fR \fI<ZONE>\fR
+The zone (aomation.net)
+.TP
+\fB\-\-nameservers\fR \fI<NAMESERVERS>\fR [default: ]
+The zone\*(Aqs servers to ask, comma\-separated host or host:port; empty = the zone\*(Aqs NS records
+.TP
+\fB\-\-parent\-nameservers\fR \fI<PARENT_NAMESERVERS>\fR [default: ]
+The parent zone\*(Aqs servers to ask for the DS, comma\-separated host or host:port; empty = the parent\*(Aqs NS records
+.TP
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+text for a person, json for a program, yaml
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.IP \(bu 2
+yaml
+.RE
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.SH EXTRA
+Examples:
+  aoex dnsm check dnssec \-\-zone aomation.net
+  aoex dnsm check dnssec \-\-zone signed.lab.example.net \-\-nameservers 127.0.0.1:5353 \-\-parent\-nameservers 127.0.0.1:5353 \-\-output json

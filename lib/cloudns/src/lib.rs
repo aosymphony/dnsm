@@ -49,6 +49,12 @@ fn default_retries() -> u32 {
     3
 }
 
+/// THE TYPES this provider reads and writes: the nine of every provider and
+/// ClouDNS's ALIAS (apex flattening). TLSA, SSHFP, NAPTR, DS, SVCB and
+/// HTTPS records at ClouDNS are left out of every list and never touched —
+/// their form fields are not verified against the live API yet.
+pub const TYPES: [RType; 10] = [RType::A, RType::Aaaa, RType::Cname, RType::Txt, RType::Mx, RType::Caa, RType::Srv, RType::Ns, RType::Ptr, RType::Alias];
+
 /// The time-to-live values ClouDNS takes.
 pub const TTLS: [u32; 13] = [60, 300, 900, 1800, 3600, 21600, 43200, 86400, 172800, 259200, 604800, 1209600, 2592000];
 
@@ -193,9 +199,12 @@ fn field(r: &Value, k: &str) -> String {
 }
 
 /// THE CANONICAL RECORD of one of ClouDNS's; `Ok(None)` for a type dnsm
-/// does not manage (ALIAS, web redirects, SSHFP, …).
+/// does not manage (web redirects, SSHFP, …).
 pub fn record_of(zone: &str, id: &str, r: &Value) -> Result<Option<Record>, String> {
     let Ok(t) = RType::parse(&field(r, "type")) else { return Ok(None) };
+    if !TYPES.contains(&t) {
+        return Ok(None);
+    }
     let host = field(r, "host");
     let name = rel_name(zone, if host.is_empty() { "@" } else { &host })?;
     let value = match t {
@@ -403,6 +412,9 @@ impl Provider for Cloudns {
     }
 
     fn add(&self, zone: &str, record: &Record) -> Result<Option<String>, String> {
+        if !TYPES.contains(&record.rtype) {
+            return Err(format!("cloudns: {} records are not written by this provider ({} only)", record.rtype, TYPES.iter().map(|t| t.word()).collect::<Vec<_>>().join(", ")));
+        }
         self.check_ttl(record.ttl)?;
         let ttl = record.ttl.to_string();
         let host = host_of(record);

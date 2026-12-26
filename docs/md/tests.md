@@ -13,26 +13,26 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 
 | suite | where | tests |
 |---|---|---|
-| CLI scenarios | `specs/test/cli/scenarios.tab` | 7 cases in 7 scenario files |
-| CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 2 |
-| CLI scenarios, tier single-fake | `specs/test/cli/scenarios.tab` | 5 |
-| unit tests | `#[test]` in the crates' `src/` | 59 |
+| CLI scenarios | `specs/test/cli/scenarios.tab` | 10 cases in 10 scenario files |
+| CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 3 |
+| CLI scenarios, tier single-fake | `specs/test/cli/scenarios.tab` | 7 |
+| unit tests | `#[test]` in the crates' `src/` | 68 |
 | integration tests | `#[test]` in the crates' `tests/` | 0 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-dnsm` | 4 | 0 | 0 |
-| `dnsm-cloudns` | 9 | 0 | 0 |
-| `dnsm-core` | 27 | 0 | 0 |
+| `aoex-dnsm` | 5 | 0 | 0 |
+| `dnsm-cloudns` | 10 | 0 | 0 |
+| `dnsm-core` | 34 | 0 | 0 |
 | `dnsm-infoblox` | 7 | 0 | 0 |
 | `dnsm-powerdns` | 10 | 0 | 0 |
 | `dnsm-rfc2136` | 2 | 0 | 0 |
 
 ## 2. The commands and their tests
 
-17 commands; 14 have every test kind their class requires.
+19 commands; 15 have every test kind their class requires.
 One row per command and test: the kind, the test, what it proves.
 A scenario with cases names them; `exit` in the check column means only the exit code is checked, `asserted` that the outcome is.
 `<family>:<scenario>` is a scenario of another family that calls the command.
@@ -41,15 +41,25 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | command | kind | test | check | what it proves |
 |---|---|---|---|---|
 | `apply zone` | cli | `infoblox-wapi` | asserted | dnsm against an Infoblox WAPI stand-in through the infoblox provider — list providers (infoblox built), list zones of the view, import, plan + apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as POSTs, create record, set… |
+| `apply zone` | cli | `multi-provider-views-drift` | asserted | dnsm one zone on three ClouDNS stand-ins (primary, mirror, a view's provider) — plan zone per target with one digest (DNSM1034I), apply zone writes each provider its view, plan clean after |
 | `apply zone` | cli | `plan-apply-four-eyes` | asserted | dnsm plan zone + apply zone against a ClouDNS stand-in — the plan's order and digest, the dry run by default changes nothing, four eyes refused without the approval of exactly the digest (DNSM1006E, DNSM1023I) and appli… |
 | `apply zone` | unit | `dnsm-cloudns` `each_refusal_says_what_it_means_and_never_carries_the_login` | test | each refusal says what it means and never carries the login |
 | `apply zone` | unit | `dnsm-cloudns` `the_rate_limit_is_waited_out_then_said` | test | the rate limit is waited out then said |
+| `apply zone` | unit | `dnsm-core` `a_zone_on_several_providers_has_a_target_each_with_its_view` | test | a zone on several providers has a target each with its view |
 | `apply zone` | unit | `dnsm-core` `a_managed_set_is_made_exactly_the_files` | test | a managed set is made exactly the files |
 | `apply zone` | unit | `dnsm-core` `a_cname_beside_records_the_provider_keeps_is_a_conflict` | test | a cname beside records the provider keeps is a conflict |
 | `apply zone` | integration | `infoblox-wapi` | asserted | dnsm against an Infoblox WAPI stand-in through the infoblox provider — list providers (infoblox built), list zones of the view, import, plan + apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as POSTs, create record, set… |
+| `apply zone` | integration | `multi-provider-views-drift` | asserted | dnsm one zone on three ClouDNS stand-ins (primary, mirror, a view's provider) — plan zone per target with one digest (DNSM1034I), apply zone writes each provider its view, plan clean after |
 | `apply zone` | integration | `plan-apply-four-eyes` | asserted | dnsm plan zone + apply zone against a ClouDNS stand-in — the plan's order and digest, the dry run by default changes nothing, four eyes refused without the approval of exactly the digest (DNSM1006E, DNSM1023I) and appli… |
 | `apply zone` | cli, integration | `powerdns-api` | live-unverified | dnsm against a real PowerDNS Authoritative 5.0 in podman through the powerdns provider (HTTP API) — list providers (powerdns built), list zones, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as PATCH REPLACE, c… |
-| `apply zone` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as signed updates, check zone at BIND all answered, plan clean, set ttl, rem… |
+| `apply zone` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR/HTTPS/SVCB/TLSA/SSHFP/NAPTR as signed updates, check zone at BIND all answer… |
+| `check dnssec` | unit | `dnsm-core` `the_key_tag_and_the_ds_digests_are_the_rfcs` | test | the key tag and the ds digests are the rfcs |
+| `check dnssec` | unit | `dnsm-core` `a_question_asks_for_the_signatures` | test | a question asks for the signatures |
+| `check dnssec` | unit | `dnsm-core` `a_zone_no_server_reaches_with_no_parent_is_unsigned` | test | a zone no server reaches with no parent is unsigned |
+| `check dnssec` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR/HTTPS/SVCB/TLSA/SSHFP/NAPTR as signed updates, check zone at BIND all answer… |
+| `check drift` | cli | `multi-provider-views-drift` | asserted | dnsm one zone on three ClouDNS stand-ins (primary, mirror, a view's provider) — plan zone per target with one digest (DNSM1034I), apply zone writes each provider its view, plan clean after |
+| `check drift` | unit | `aoex-dnsm` `a_drifted_zone_is_one_warning_per_zone_and_its_end_a_resolve` | test | a drifted zone is one warning per zone and its end a resolve |
+| `check drift` | integration | `multi-provider-views-drift` | asserted | dnsm one zone on three ClouDNS stand-ins (primary, mirror, a view's provider) — plan zone per target with one digest (DNSM1034I), apply zone writes each provider its view, plan clean after |
 | `check record` | cli | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
 | `check record` | unit | `dnsm-cloudns` `the_zone_is_published_when_cloudns_says_so` | test | the zone is published when cloudns says so |
 | `check record` | unit | `dnsm-core` `every_server_is_asked_and_compared` | test | every server is asked and compared |
@@ -57,30 +67,37 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `check record` | unit | `dnsm-core` `the_zones_own_name_servers_are_found_by_its_ns_records` | test | the zones own name servers are found by its ns records |
 | `check record` | integration | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
 | `check record` | cli, integration | `powerdns-api` | live-unverified | dnsm against a real PowerDNS Authoritative 5.0 in podman through the powerdns provider (HTTP API) — list providers (powerdns built), list zones, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as PATCH REPLACE, c… |
-| `check record` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as signed updates, check zone at BIND all answered, plan clean, set ttl, rem… |
+| `check record` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR/HTTPS/SVCB/TLSA/SSHFP/NAPTR as signed updates, check zone at BIND all answer… |
+| `check record` | cli, integration | `rfc2136-windows-dns` | live-unverified | dnsm against a real Windows Server DNS through the rfc2136 provider (unsigned: nonsecure updates of a lab zone, AXFR to this host) — AXFR read, add A/AAAA/TXT(>255)/SRV/MX, check record at the server, set ttl, remove, t… |
 | `check zone` | cli | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
 | `check zone` | unit | `dnsm-core` `every_server_is_asked_and_compared` | test | every server is asked and compared |
 | `check zone` | unit | `dnsm-core` `the_wait_has_a_ceiling` | test | the wait has a ceiling |
 | `check zone` | unit | `dnsm-core` `the_zones_own_name_servers_are_found_by_its_ns_records` | test | the zones own name servers are found by its ns records |
 | `check zone` | integration | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
 | `check zone` | cli, integration | `powerdns-api` | live-unverified | dnsm against a real PowerDNS Authoritative 5.0 in podman through the powerdns provider (HTTP API) — list providers (powerdns built), list zones, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as PATCH REPLACE, c… |
-| `check zone` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as signed updates, check zone at BIND all answered, plan clean, set ttl, rem… |
+| `check zone` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR/HTTPS/SVCB/TLSA/SSHFP/NAPTR as signed updates, check zone at BIND all answer… |
 | `create record` | cli | `infoblox-wapi` | asserted | dnsm against an Infoblox WAPI stand-in through the infoblox provider — list providers (infoblox built), list zones of the view, import, plan + apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as POSTs, create record, set… |
+| `create record` | cli | `multi-provider-views-drift` | asserted | dnsm one zone on three ClouDNS stand-ins (primary, mirror, a view's provider) — plan zone per target with one digest (DNSM1034I), apply zone writes each provider its view, plan clean after |
 | `create record` | cli | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
+| `create record` | cli | `zone-rights-types` | asserted | dnsm rights per zone (usrm check access on ao:dnsm:zone:<zone> before every change — allowed DNSM1029I, refused DNSM1028E with nothing sent, off by setting) and the record types beyond the nine (ALIAS at ClouDNS, ALIAS… |
 | `create record` | unit | `aoex-dnsm` `a_renamed_commands_old_name_runs_as_the_new_one` | test | a renamed commands old name runs as the new one |
 | `create record` | unit | `dnsm-cloudns` `a_record_is_added_with_its_types_own_fields` | test | a record is added with its types own fields |
+| `create record` | unit | `dnsm-cloudns` `a_type_cloudns_is_not_written_for_is_refused_before_any_call` | test | a type cloudns is not written for is refused before any call |
 | `create record` | unit | `dnsm-core` `a_challenge_record_is_added_and_exactly_it_removed` | test | a challenge record is added and exactly it removed |
 | `create record` | unit | `dnsm-core` `every_type_has_one_canonical_value` | test | every type has one canonical value |
 | `create record` | unit | `dnsm-core` `a_cname_beside_records_the_provider_keeps_is_a_conflict` | test | a cname beside records the provider keeps is a conflict |
-| `create record` | unit | `dnsm-core` `every_managed_type_writes_and_reads_its_canonical_value` | test | every managed type writes and reads its canonical value |
-| `create record` | unit | 3 more in `dnsm-infoblox`, `dnsm-powerdns`, `dnsm-rfc2136` | test | |
+| `create record` | unit | 5 more in `dnsm-core`, `dnsm-infoblox`, `dnsm-powerdns`, `dnsm-rfc2136` | test | |
 | `create record` | integration | `infoblox-wapi` | asserted | dnsm against an Infoblox WAPI stand-in through the infoblox provider — list providers (infoblox built), list zones of the view, import, plan + apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as POSTs, create record, set… |
+| `create record` | integration | `multi-provider-views-drift` | asserted | dnsm one zone on three ClouDNS stand-ins (primary, mirror, a view's provider) — plan zone per target with one digest (DNSM1034I), apply zone writes each provider its view, plan clean after |
 | `create record` | integration | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
+| `create record` | integration | `zone-rights-types` | asserted | dnsm rights per zone (usrm check access on ao:dnsm:zone:<zone> before every change — allowed DNSM1029I, refused DNSM1028E with nothing sent, off by setting) and the record types beyond the nine (ALIAS at ClouDNS, ALIAS… |
 | `create record` | cli, integration | `powerdns-api` | live-unverified | dnsm against a real PowerDNS Authoritative 5.0 in podman through the powerdns provider (HTTP API) — list providers (powerdns built), list zones, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as PATCH REPLACE, c… |
-| `create record` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as signed updates, check zone at BIND all answered, plan clean, set ttl, rem… |
+| `create record` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR/HTTPS/SVCB/TLSA/SSHFP/NAPTR as signed updates, check zone at BIND all answer… |
+| `create record` | cli, integration | `rfc2136-windows-dns` | live-unverified | dnsm against a real Windows Server DNS through the rfc2136 provider (unsigned: nonsecure updates of a lab zone, AXFR to this host) — AXFR read, add A/AAAA/TXT(>255)/SRV/MX, check record at the server, set ttl, remove, t… |
 | `delete policy` | — | — | — | excluded by the test plan |
 | `delete record` | cli | `infoblox-wapi` | exit | dnsm against an Infoblox WAPI stand-in through the infoblox provider — list providers (infoblox built), list zones of the view, import, plan + apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as POSTs, create record, set… |
 | `delete record` | cli | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
+| `delete record` | cli | `zone-rights-types` | asserted | dnsm rights per zone (usrm check access on ao:dnsm:zone:<zone> before every change — allowed DNSM1029I, refused DNSM1028E with nothing sent, off by setting) and the record types beyond the nine (ALIAS at ClouDNS, ALIAS… |
 | `delete record` | unit | `aoex-dnsm` `a_renamed_commands_old_name_runs_as_the_new_one` | test | a renamed commands old name runs as the new one |
 | `delete record` | unit | `dnsm-cloudns` `a_record_is_removed_by_its_id_or_found_by_its_value` | test | a record is removed by its id or found by its value |
 | `delete record` | unit | `dnsm-core` `a_challenge_record_is_added_and_exactly_it_removed` | test | a challenge record is added and exactly it removed |
@@ -90,12 +107,17 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `delete record` | unit | 1 more in `dnsm-rfc2136` | test | |
 | `delete record` | integration | `infoblox-wapi` | exit | dnsm against an Infoblox WAPI stand-in through the infoblox provider — list providers (infoblox built), list zones of the view, import, plan + apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as POSTs, create record, set… |
 | `delete record` | integration | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
+| `delete record` | integration | `zone-rights-types` | asserted | dnsm rights per zone (usrm check access on ao:dnsm:zone:<zone> before every change — allowed DNSM1029I, refused DNSM1028E with nothing sent, off by setting) and the record types beyond the nine (ALIAS at ClouDNS, ALIAS… |
 | `delete record` | cli, integration | `powerdns-api` | live-unverified | dnsm against a real PowerDNS Authoritative 5.0 in podman through the powerdns provider (HTTP API) — list providers (powerdns built), list zones, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as PATCH REPLACE, c… |
-| `delete record` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as signed updates, check zone at BIND all answered, plan clean, set ttl, rem… |
+| `delete record` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR/HTTPS/SVCB/TLSA/SSHFP/NAPTR as signed updates, check zone at BIND all answer… |
+| `delete record` | cli, integration | `rfc2136-windows-dns` | live-unverified | dnsm against a real Windows Server DNS through the rfc2136 provider (unsigned: nonsecure updates of a lab zone, AXFR to this host) — AXFR read, add A/AAAA/TXT(>255)/SRV/MX, check record at the server, set ttl, remove, t… |
 | `export zone` | cli | `import-export` | asserted | dnsm import zone (from the provider: the plan after says nothing to change |
+| `export zone` | cli | `zone-rights-types` | exit | dnsm rights per zone (usrm check access on ao:dnsm:zone:<zone> before every change — allowed DNSM1029I, refused DNSM1028E with nothing sent, off by setting) and the record types beyond the nine (ALIAS at ClouDNS, ALIAS… |
 | `export zone` | unit | `dnsm-core` `records_as_they_are_make_a_file_that_reads_back_the_same` | test | records as they are make a file that reads back the same |
 | `export zone` | unit | `dnsm-core` `what_is_written_reads_back_the_same` | test | what is written reads back the same |
 | `export zone` | integration | `import-export` | asserted | dnsm import zone (from the provider: the plan after says nothing to change |
+| `export zone` | integration | `zone-rights-types` | exit | dnsm rights per zone (usrm check access on ao:dnsm:zone:<zone> before every change — allowed DNSM1029I, refused DNSM1028E with nothing sent, off by setting) and the record types beyond the nine (ALIAS at ClouDNS, ALIAS… |
+| `export zone` | cli, integration | `rfc2136-windows-dns` | live-unverified | dnsm against a real Windows Server DNS through the rfc2136 provider (unsigned: nonsecure updates of a lab zone, AXFR to this host) — AXFR read, add A/AAAA/TXT(>255)/SRV/MX, check record at the server, set ttl, remove, t… |
 | `get policy` | — | — | — | excluded by the test plan |
 | `import zone` | cli | `import-export` | asserted | dnsm import zone (from the provider: the plan after says nothing to change |
 | `import zone` | cli | `infoblox-wapi` | asserted | dnsm against an Infoblox WAPI stand-in through the infoblox provider — list providers (infoblox built), list zones of the view, import, plan + apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as POSTs, create record, set… |
@@ -108,14 +130,16 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `import zone` | integration | `import-export` | asserted | dnsm import zone (from the provider: the plan after says nothing to change |
 | `import zone` | integration | `infoblox-wapi` | asserted | dnsm against an Infoblox WAPI stand-in through the infoblox provider — list providers (infoblox built), list zones of the view, import, plan + apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as POSTs, create record, set… |
 | `import zone` | cli, integration | `powerdns-api` | live-unverified | dnsm against a real PowerDNS Authoritative 5.0 in podman through the powerdns provider (HTTP API) — list providers (powerdns built), list zones, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as PATCH REPLACE, c… |
-| `import zone` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as signed updates, check zone at BIND all answered, plan clean, set ttl, rem… |
+| `import zone` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR/HTTPS/SVCB/TLSA/SSHFP/NAPTR as signed updates, check zone at BIND all answer… |
+| `list audit` | cli | `multi-provider-views-drift` | asserted | dnsm one zone on three ClouDNS stand-ins (primary, mirror, a view's provider) — plan zone per target with one digest (DNSM1034I), apply zone writes each provider its view, plan clean after |
 | `list audit` | cli | `plan-apply-four-eyes` | asserted | dnsm plan zone + apply zone against a ClouDNS stand-in — the plan's order and digest, the dry run by default changes nothing, four eyes refused without the approval of exactly the digest (DNSM1006E, DNSM1023I) and appli… |
 | `list audit` | cli | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
 | `list audit` | unit | `aoex-dnsm` `the_catalog_has_every_message_the_commands_emit` | test | the catalog has every message the commands emit |
 | `list audit` | unit | `dnsm-core` `lines_are_chained_and_an_edit_is_found` | test | lines are chained and an edit is found |
+| `list audit` | integration | `multi-provider-views-drift` | asserted | dnsm one zone on three ClouDNS stand-ins (primary, mirror, a view's provider) — plan zone per target with one digest (DNSM1034I), apply zone writes each provider its view, plan clean after |
 | `list audit` | integration | `plan-apply-four-eyes` | asserted | dnsm plan zone + apply zone against a ClouDNS stand-in — the plan's order and digest, the dry run by default changes nothing, four eyes refused without the approval of exactly the digest (DNSM1006E, DNSM1023I) and appli… |
 | `list audit` | integration | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
-| `list audit` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as signed updates, check zone at BIND all answered, plan clean, set ttl, rem… |
+| `list audit` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR/HTTPS/SVCB/TLSA/SSHFP/NAPTR as signed updates, check zone at BIND all answer… |
 | `list providers` | cli | `infoblox-wapi` | asserted | dnsm against an Infoblox WAPI stand-in through the infoblox provider — list providers (infoblox built), list zones of the view, import, plan + apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as POSTs, create record, set… |
 | `list providers` | cli | `read-zones-records` | asserted | dnsm list providers / zones / records, show record against a ClouDNS stand-in — the kinds (cloudns live, rfc2136, powerdns, infoblox built, route53 a design), the providers with their references, the zones (production y… |
 | `list providers` | unit | `dnsm-cloudns` `the_login_is_references_one_kind_and_an_https_api` | test | the login is references one kind and an https api |
@@ -125,9 +149,11 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `list providers` | integration | `read-zones-records` | asserted | dnsm list providers / zones / records, show record against a ClouDNS stand-in — the kinds (cloudns live, rfc2136, powerdns, infoblox built, route53 a design), the providers with their references, the zones (production y… |
 | `list providers` | cli, integration | `powerdns-api` | live-unverified | dnsm against a real PowerDNS Authoritative 5.0 in podman through the powerdns provider (HTTP API) — list providers (powerdns built), list zones, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as PATCH REPLACE, c… |
 | `list records` | cli | `infoblox-wapi` | asserted | dnsm against an Infoblox WAPI stand-in through the infoblox provider — list providers (infoblox built), list zones of the view, import, plan + apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as POSTs, create record, set… |
+| `list records` | cli | `multi-provider-views-drift` | asserted | dnsm one zone on three ClouDNS stand-ins (primary, mirror, a view's provider) — plan zone per target with one digest (DNSM1034I), apply zone writes each provider its view, plan clean after |
 | `list records` | cli | `plan-apply-four-eyes` | asserted | dnsm plan zone + apply zone against a ClouDNS stand-in — the plan's order and digest, the dry run by default changes nothing, four eyes refused without the approval of exactly the digest (DNSM1006E, DNSM1023I) and appli… |
 | `list records` | cli | `read-zones-records` | asserted | dnsm list providers / zones / records, show record against a ClouDNS stand-in — the kinds (cloudns live, rfc2136, powerdns, infoblox built, route53 a design), the providers with their references, the zones (production y… |
 | `list records` | cli | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
+| `list records` | cli | `zone-rights-types` | asserted | dnsm rights per zone (usrm check access on ao:dnsm:zone:<zone> before every change — allowed DNSM1029I, refused DNSM1028E with nothing sent, off by setting) and the record types beyond the nine (ALIAS at ClouDNS, ALIAS… |
 | `list records` | unit | `dnsm-cloudns` `every_managed_type_reads_into_its_canonical_record` | test | every managed type reads into its canonical record |
 | `list records` | unit | `dnsm-core` `a_zone_resolves_its_provider_and_is_production_unless_it_says_not` | test | a zone resolves its provider and is production unless it says not |
 | `list records` | unit | `dnsm-core` `every_type_has_one_canonical_value` | test | every type has one canonical value |
@@ -135,11 +161,14 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `list records` | unit | `dnsm-infoblox` `every_object_reads_into_its_canonical_record_page_by_page` | test | every object reads into its canonical record page by page |
 | `list records` | unit | `dnsm-powerdns` `every_managed_type_reads_into_its_canonical_record` | test | every managed type reads into its canonical record |
 | `list records` | integration | `infoblox-wapi` | asserted | dnsm against an Infoblox WAPI stand-in through the infoblox provider — list providers (infoblox built), list zones of the view, import, plan + apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as POSTs, create record, set… |
+| `list records` | integration | `multi-provider-views-drift` | asserted | dnsm one zone on three ClouDNS stand-ins (primary, mirror, a view's provider) — plan zone per target with one digest (DNSM1034I), apply zone writes each provider its view, plan clean after |
 | `list records` | integration | `plan-apply-four-eyes` | asserted | dnsm plan zone + apply zone against a ClouDNS stand-in — the plan's order and digest, the dry run by default changes nothing, four eyes refused without the approval of exactly the digest (DNSM1006E, DNSM1023I) and appli… |
 | `list records` | integration | `read-zones-records` | asserted | dnsm list providers / zones / records, show record against a ClouDNS stand-in — the kinds (cloudns live, rfc2136, powerdns, infoblox built, route53 a design), the providers with their references, the zones (production y… |
 | `list records` | integration | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
+| `list records` | integration | `zone-rights-types` | asserted | dnsm rights per zone (usrm check access on ao:dnsm:zone:<zone> before every change — allowed DNSM1029I, refused DNSM1028E with nothing sent, off by setting) and the record types beyond the nine (ALIAS at ClouDNS, ALIAS… |
 | `list records` | cli, integration | `powerdns-api` | live-unverified | dnsm against a real PowerDNS Authoritative 5.0 in podman through the powerdns provider (HTTP API) — list providers (powerdns built), list zones, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as PATCH REPLACE, c… |
-| `list records` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as signed updates, check zone at BIND all answered, plan clean, set ttl, rem… |
+| `list records` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR/HTTPS/SVCB/TLSA/SSHFP/NAPTR as signed updates, check zone at BIND all answer… |
+| `list records` | cli, integration | `rfc2136-windows-dns` | live-unverified | dnsm against a real Windows Server DNS through the rfc2136 provider (unsigned: nonsecure updates of a lab zone, AXFR to this host) — AXFR read, add A/AAAA/TXT(>255)/SRV/MX, check record at the server, set ttl, remove, t… |
 | `list zones` | cli | `infoblox-wapi` | asserted | dnsm against an Infoblox WAPI stand-in through the infoblox provider — list providers (infoblox built), list zones of the view, import, plan + apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as POSTs, create record, set… |
 | `list zones` | cli | `read-zones-records` | asserted | dnsm list providers / zones / records, show record against a ClouDNS stand-in — the kinds (cloudns live, rfc2136, powerdns, infoblox built, route53 a design), the providers with their references, the zones (production y… |
 | `list zones` | unit | `aoex-dnsm` `a_table_lines_up` | test | a table lines up |
@@ -152,16 +181,23 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `list zones` | cli, integration | `powerdns-api` | live-unverified | dnsm against a real PowerDNS Authoritative 5.0 in podman through the powerdns provider (HTTP API) — list providers (powerdns built), list zones, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as PATCH REPLACE, c… |
 | `plan zone` | cli | `import-export` | asserted | dnsm import zone (from the provider: the plan after says nothing to change |
 | `plan zone` | cli | `infoblox-wapi` | asserted | dnsm against an Infoblox WAPI stand-in through the infoblox provider — list providers (infoblox built), list zones of the view, import, plan + apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as POSTs, create record, set… |
+| `plan zone` | cli | `multi-provider-views-drift` | asserted | dnsm one zone on three ClouDNS stand-ins (primary, mirror, a view's provider) — plan zone per target with one digest (DNSM1034I), apply zone writes each provider its view, plan clean after |
 | `plan zone` | cli | `plan-apply-four-eyes` | asserted | dnsm plan zone + apply zone against a ClouDNS stand-in — the plan's order and digest, the dry run by default changes nothing, four eyes refused without the approval of exactly the digest (DNSM1006E, DNSM1023I) and appli… |
+| `plan zone` | cli | `zone-rights-types` | asserted | dnsm rights per zone (usrm check access on ao:dnsm:zone:<zone> before every change — allowed DNSM1029I, refused DNSM1028E with nothing sent, off by setting) and the record types beyond the nine (ALIAS at ClouDNS, ALIAS… |
 | `plan zone` | unit | `aoex-dnsm` `a_plan_says_nothing_to_change_or_its_changes_and_digest` | test | a plan says nothing to change or its changes and digest |
+| `plan zone` | unit | `dnsm-core` `a_zone_on_several_providers_has_a_target_each_with_its_view` | test | a zone on several providers has a target each with its view |
 | `plan zone` | unit | `dnsm-core` `a_file_reads_into_canonical_sorted_records` | test | a file reads into canonical sorted records |
+| `plan zone` | unit | `dnsm-core` `an_alias_stands_alone_beside_other_types_but_not_beside_addresses` | test | an alias stands alone beside other types but not beside addresses |
+| `plan zone` | unit | `dnsm-core` `a_record_of_a_view_is_held_by_that_view_only_and_the_rules_hold_per_view` | test | a record of a view is held by that view only and the rules hold per view |
 | `plan zone` | unit | `dnsm-core` `a_managed_set_is_made_exactly_the_files` | test | a managed set is made exactly the files |
-| `plan zone` | unit | `dnsm-core` `prune_removes_the_unnamed_sets_but_never_a_kept_name_or_the_zones_ns` | test | prune removes the unnamed sets but never a kept name or the zones ns |
+| `plan zone` | unit | 1 more in `dnsm-core` | test | |
 | `plan zone` | integration | `import-export` | asserted | dnsm import zone (from the provider: the plan after says nothing to change |
 | `plan zone` | integration | `infoblox-wapi` | asserted | dnsm against an Infoblox WAPI stand-in through the infoblox provider — list providers (infoblox built), list zones of the view, import, plan + apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as POSTs, create record, set… |
+| `plan zone` | integration | `multi-provider-views-drift` | asserted | dnsm one zone on three ClouDNS stand-ins (primary, mirror, a view's provider) — plan zone per target with one digest (DNSM1034I), apply zone writes each provider its view, plan clean after |
 | `plan zone` | integration | `plan-apply-four-eyes` | asserted | dnsm plan zone + apply zone against a ClouDNS stand-in — the plan's order and digest, the dry run by default changes nothing, four eyes refused without the approval of exactly the digest (DNSM1006E, DNSM1023I) and appli… |
+| `plan zone` | integration | `zone-rights-types` | asserted | dnsm rights per zone (usrm check access on ao:dnsm:zone:<zone> before every change — allowed DNSM1029I, refused DNSM1028E with nothing sent, off by setting) and the record types beyond the nine (ALIAS at ClouDNS, ALIAS… |
 | `plan zone` | cli, integration | `powerdns-api` | live-unverified | dnsm against a real PowerDNS Authoritative 5.0 in podman through the powerdns provider (HTTP API) — list providers (powerdns built), list zones, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as PATCH REPLACE, c… |
-| `plan zone` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as signed updates, check zone at BIND all answered, plan clean, set ttl, rem… |
+| `plan zone` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR/HTTPS/SVCB/TLSA/SSHFP/NAPTR as signed updates, check zone at BIND all answer… |
 | `set policy` | — | — | — | excluded by the test plan |
 | `set ttl` | cli | `infoblox-wapi` | asserted | dnsm against an Infoblox WAPI stand-in through the infoblox provider — list providers (infoblox built), list zones of the view, import, plan + apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as POSTs, create record, set… |
 | `set ttl` | cli | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
@@ -173,7 +209,8 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `set ttl` | integration | `infoblox-wapi` | asserted | dnsm against an Infoblox WAPI stand-in through the infoblox provider — list providers (infoblox built), list zones of the view, import, plan + apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as POSTs, create record, set… |
 | `set ttl` | integration | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
 | `set ttl` | cli, integration | `powerdns-api` | live-unverified | dnsm against a real PowerDNS Authoritative 5.0 in podman through the powerdns provider (HTTP API) — list providers (powerdns built), list zones, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as PATCH REPLACE, c… |
-| `set ttl` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as signed updates, check zone at BIND all answered, plan clean, set ttl, rem… |
+| `set ttl` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR/HTTPS/SVCB/TLSA/SSHFP/NAPTR as signed updates, check zone at BIND all answer… |
+| `set ttl` | cli, integration | `rfc2136-windows-dns` | live-unverified | dnsm against a real Windows Server DNS through the rfc2136 provider (unsigned: nonsecure updates of a lab zone, AXFR to this host) — AXFR read, add A/AAAA/TXT(>255)/SRV/MX, check record at the server, set ttl, remove, t… |
 | `show record` | cli | `read-zones-records` | asserted | dnsm list providers / zones / records, show record against a ClouDNS stand-in — the kinds (cloudns live, rfc2136, powerdns, infoblox built, route53 a design), the providers with their references, the zones (production y… |
 | `show record` | unit | `dnsm-core` `a_zone_resolves_its_provider_and_is_production_unless_it_says_not` | test | a zone resolves its provider and is production unless it says not |
 | `show record` | unit | `dnsm-core` `a_file_reads_into_canonical_sorted_records` | test | a file reads into canonical sorted records |
@@ -181,7 +218,11 @@ A scenario with cases names them; `exit` in the check column means only the exit
 
 ## 3. Not tested yet
 
-Every command has every required kind.
+A required kind without a test, and the rule that requires it.
+
+| command | missing | required because |
+|---|---|---|
+| `check dnssec` | cli | every command |
 
 ## 4. Called, the result not checked
 

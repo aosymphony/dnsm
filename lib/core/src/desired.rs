@@ -21,6 +21,12 @@
 //! What the file says is checked before anything is planned: a CNAME stands
 //! alone at its name and never at the zone itself, the values of one set
 //! share one time to live.
+//!
+//! VIEWS (split horizon): a record may name a `view` — it is then held only
+//! by the providers serving that view (dnsm.yaml: the zone's `views:`, the
+//! primary and its mirrors serve the zone's `view:`, default `default`); a
+//! record without a view is held by every one. The rules above hold per
+//! view (the common records and the view's own).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -54,6 +60,9 @@ pub struct FileRecord {
     /// Why the record is there (kept in the file, never sent).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// The one view that holds it (split horizon); none = every view.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<String>,
 }
 
 /// The file as written.
@@ -84,6 +93,9 @@ pub struct Desired {
     pub prune: bool,
     pub keep: Vec<String>,
     pub records: Vec<Record>,
+    /// The view of each record (aligned with `records`); none = every view.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub record_views: Vec<Option<String>>,
 }
 
 /// `*` matches any run of characters (none too); everything else itself.
@@ -125,7 +137,7 @@ impl DesiredFile {
             crate::config::check_name("provider", p)?;
         }
         let mut seen = BTreeSet::new();
-        let mut records = Vec::new();
+        let mut records: Vec<(Record, Option<String>)> = Vec::new();
         for (i, r) in self.records.iter().enumerate() {
             let at = |e: String| format!("records[{i}] ({} {}): {e}", r.name, r.rtype);
             let t = RType::parse(&r.rtype).map_err(at)?;
@@ -135,22 +147,34 @@ impl DesiredFile {
                 _ => return Err(at("exactly one of value (one) or values (several)".into())),
             };
             let ttl = r.ttl.unwrap_or(self.ttl);
+            if let Some(v) = &r.view {
+                crate::config::check_name("view", v).map_err(at)?;
+            }
             for v in values {
                 let rec = Record::new(&self.zone, &r.name, t, &v, ttl).map_err(at)?;
-                if !seen.insert(rec.key()) {
+                if !seen.insert((r.view.clone(), rec.key())) {
                     return Err(at(format!("the value {} is named twice", rec.value)));
                 }
-                records.push(rec);
+                records.push((rec, r.view.clone()));
             }
         }
         records.sort();
-        check_sets(&self.zone, &records)?;
+        let views: BTreeSet<&String> = records.iter().filter_map(|(_, v)| v.as_ref()).collect();
+        let common: Vec<Record> = records.iter().filter(|(_, v)| v.is_none()).map(|(r, _)| r.clone()).collect();
+        check_sets(&self.zone, &common)?;
+        for view in &views {
+            let mut these: Vec<Record> = records.iter().filter(|(_, v)| v.is_none() || v.as_ref() == Some(*view)).map(|(r, _)| r.clone()).collect();
+            these.sort();
+            check_sets(&self.zone, &these).map_err(|e| format!("view {view}: {e}"))?;
+        }
+        let record_views: Vec<Option<String>> = if views.is_empty() { Vec::new() } else { records.iter().map(|(_, v)| v.clone()).collect() };
+        let records: Vec<Record> = records.into_iter().map(|(r, _)| r).collect();
         for k in &self.keep {
             if k.is_empty() || k.contains(char::is_whitespace) {
                 return Err(format!("keep `{k}`: a name or a pattern with *"));
             }
         }
-        Ok(Desired { zone: self.zone.clone(), provider: self.provider.clone(), production: self.production, prune: self.prune, keep: self.keep.clone(), records })
+        Ok(Desired { zone: self.zone.clone(), provider: self.provider.clone(), production: self.production, prune: self.prune, keep: self.keep.clone(), records, record_views })
     }
 
     /// The file of a zone's records as they are (`import zone`): one entry
@@ -168,7 +192,7 @@ impl DesiredFile {
             .map(|((name, t), (rttl, mut vs))| {
                 vs.sort();
                 let (value, values) = if vs.len() == 1 { (vs.pop(), None) } else { (None, Some(vs)) };
-                FileRecord { name, rtype: t.word().into(), value, values, ttl: (rttl != ttl).then_some(rttl), note: None }
+                FileRecord { name, rtype: t.word().into(), value, values, ttl: (rttl != ttl).then_some(rttl), note: None, view: None }
             })
             .collect();
         DesiredFile { zone: zone.into(), provider: provider.map(String::from), production, ttl, prune: false, keep: default_keep(), records }
@@ -209,6 +233,13 @@ pub fn check_sets(zone: &str, records: &[Record]) -> Result<(), String> {
                 rs.iter().filter(|r| r.rtype != RType::Cname).map(|r| r.rtype.word()).collect::<Vec<_>>().join(", ")
             ));
         }
+        let aliases = rs.iter().filter(|r| r.rtype == RType::Alias).count();
+        if aliases > 1 {
+            return Err(format!("{name}: two ALIAS values — a name is flattened to one target"));
+        }
+        if aliases == 1 && rs.iter().any(|r| matches!(r.rtype, RType::A | RType::Aaaa | RType::Cname)) {
+            return Err(format!("{name}: an ALIAS beside A, AAAA or CNAME — the ALIAS answers the addresses of its target"));
+        }
         let mut ttl: BTreeMap<RType, u32> = BTreeMap::new();
         for r in rs {
             if let Some(t) = ttl.insert(r.rtype, r.ttl) {
@@ -230,6 +261,21 @@ impl Desired {
     /// The record sets the file names.
     pub fn sets(&self) -> BTreeSet<(String, RType)> {
         self.records.iter().map(|r| (r.name.clone(), r.rtype)).collect()
+    }
+
+    /// The views the file's records name.
+    pub fn views(&self) -> BTreeSet<String> {
+        self.record_views.iter().flatten().cloned().collect()
+    }
+
+    /// THE DESIRED STATE AS ONE VIEW SEES IT: the common records and the
+    /// view's own (a file without views: itself).
+    pub fn for_view(&self, view: &str) -> Desired {
+        if self.record_views.is_empty() {
+            return self.clone();
+        }
+        let records = self.records.iter().zip(&self.record_views).filter(|(_, v)| v.as_deref().is_none_or(|v| v == view)).map(|(r, _)| r.clone()).collect();
+        Desired { records, record_views: Vec::new(), ..self.clone() }
     }
 }
 
@@ -289,5 +335,32 @@ mod tests {
     fn a_pattern_matches_with_stars() {
         assert!(glob("_acme-challenge*", "_acme-challenge.wiki") && glob("*.lab", "x.lab") && glob("a*b*c", "aXbYc") && glob("x", "x"));
         assert!(!glob("_acme-challenge*", "www") && !glob("*.lab", "lab") && !glob("a*b*c", "aXcYb"));
+    }
+
+    // tests: plan zone
+    #[test]
+    fn an_alias_stands_alone_beside_other_types_but_not_beside_addresses() {
+        let f = |extra: &str| serde_yaml::from_str::<DesiredFile>(&format!("zone: example.net\nrecords:\n  - {{ name: '@', type: ALIAS, value: cdn.example.org }}\n  - {{ name: '@', type: MX, value: 10 mx.example.net }}\n{extra}")).unwrap().check();
+        assert_eq!(f("").unwrap().records.len(), 2);
+        assert!(f("  - { name: '@', type: A, value: 192.0.2.1 }\n").unwrap_err().contains("ALIAS beside A"));
+        assert!(f("  - { name: '@', type: ALIAS, value: cdn2.example.org }\n").unwrap_err().contains("two ALIAS"));
+        let h = serde_yaml::from_str::<DesiredFile>("zone: example.net\nrecords:\n  - { name: '@', type: HTTPS, value: '1 . alpn=h2,h3' }\n  - { name: _443._tcp.www, type: TLSA, value: 3 1 1 0a1b }\n").unwrap().check().unwrap();
+        assert_eq!(h.records.iter().map(Record::line).collect::<Vec<_>>(), ["@ 3600 HTTPS 1 . alpn=h2,h3", "_443._tcp.www 3600 TLSA 3 1 1 0a1b"]);
+    }
+
+    // tests: plan zone
+    #[test]
+    fn a_record_of_a_view_is_held_by_that_view_only_and_the_rules_hold_per_view() {
+        let f = "zone: example.net\nrecords:\n  - { name: www, type: A, value: 192.0.2.1, view: external }\n  - { name: www, type: A, value: 10.0.0.1, view: internal }\n  - { name: '@', type: MX, value: 10 mx.example.net }\n";
+        let d = serde_yaml::from_str::<DesiredFile>(f).unwrap().check().unwrap();
+        assert_eq!(d.views().into_iter().collect::<Vec<_>>(), ["external", "internal"]);
+        assert_eq!(d.for_view("internal").records.iter().map(Record::line).collect::<Vec<_>>(), ["@ 3600 MX 10 mx.example.net", "www 3600 A 10.0.0.1"]);
+        assert_eq!(d.for_view("external").records.len(), 2);
+        assert_eq!(d.for_view("default").records.len(), 1);
+        // a CNAME of one view beside the other view's A: allowed; beside a common A: refused
+        let ok = "zone: example.net\nrecords:\n  - { name: www, type: CNAME, value: cdn.example.org, view: external }\n  - { name: www, type: A, value: 10.0.0.1, view: internal }\n";
+        assert!(serde_yaml::from_str::<DesiredFile>(ok).unwrap().check().is_ok());
+        let bad = "zone: example.net\nrecords:\n  - { name: www, type: CNAME, value: cdn.example.org, view: external }\n  - { name: www, type: A, value: 10.0.0.1 }\n";
+        assert!(serde_yaml::from_str::<DesiredFile>(bad).unwrap().check().unwrap_err().starts_with("view external: www: a CNAME and other records"));
     }
 }
