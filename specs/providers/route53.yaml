@@ -1,13 +1,18 @@
 # dnsm's manifest part for this provider (ao-ao/docs/md/provider-concept.md
-# §2.3): a DESIGN — no code yet. Checked by `aoex prvd check`.
+# §2.3): what dnsm does with the outside system for ITS purpose (a zone's
+# records at a cloud DNS service, kept as desired state).
+# Checked by `aoex prvd check`. `version` is this PART's own version; `state`
+# is the maturity of the code — live = proven against the product, partial =
+# built and proven against a stand-in or by unit tests only, stub = code not
+# wired, planned = declared, no code.
 provider: route53
 title: Amazon Route 53
 vendor: Amazon Web Services
-what: "the DNS service of AWS — hosted zones of record sets, changed in batches that become INSYNC on all its name servers"
+what: "the DNS service of AWS — hosted zones of record sets, changed in batches that become INSYNC on all its name servers; dnsm lists the hosted zones, reads and writes their record sets"
 class: dns-ipam
 subclass: dns
-version: 0.0.1
-state: planned
+version: 0.1.0
+state: partial
 licence: MPL-2.0
 docs: [docs/md/providers.md]
 delivery:
@@ -16,7 +21,7 @@ contributes:
   - point: dnsm.dns-provider@1
     name: route53
     load: builtin
-    crate: dnsm-route53
+    crate: dnsm-cloud
     operations: [list-zones, list-records, add, remove, set-ttl, zone-updated]
-    state: planned
-    note: "DESIGN (docs/md/providers.md § Route 53): ListHostedZones, ListResourceRecordSets, ChangeResourceRecordSets (UPSERT of the set for add, set-ttl and a removal that leaves values; DELETE of the last value), GetChange INSYNC as zone-updated; requests signed SigV4 by fndn_prim::sigv4; access_key_id_ref and secret_access_key_ref by reference; the hosted zone id per zone in dnsm.yaml"
+    state: partial
+    note: "lib/cloud/src/route53.rs: ListHostedZones (paged by marker; a pinned hosted_zone_id checked by GetHostedZone), ListResourceRecordSets (paged by name/type/identifier; alias sets and routing-policy sets left out), ChangeResourceRecordSets of one change per set (UPSERT of the whole set; DELETE of the set as it is when its last value goes), GetChange INSYNC as zone-updated; every request signed SigV4 by fndn_prim::sigv4 (service route53, region us-east-1, the session token signed); the access key by reference (access_key_id_ref, secret_access_key_ref, session_token_ref), struck from every message; Throttling and PriorRequestNotComplete waited out. PROVEN WHERE: unit tests against a fake API on the loopback with the API reference's answer shapes (the signature recomputed from the request as received); the CLI scenario cloud-providers against a stand-in that checks every signature independently (Python hmac/hashlib). PARTIAL because NOT PROVEN: a run against Route 53 itself — it needs an AWS account of the estate (a USER decision)"

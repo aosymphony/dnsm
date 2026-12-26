@@ -19,6 +19,7 @@ dnsm-cloudns = { workspace = true }
 dnsm-rfc2136 = { workspace = true }
 dnsm-powerdns = { workspace = true }
 dnsm-infoblox = { workspace = true }
+dnsm-cloud   = { workspace = true }
 fndn-prim    = { workspace = true }
 command-spec = { workspace = true }
 # the message catalogue's one parse and render (msgh_lib::Catalog)

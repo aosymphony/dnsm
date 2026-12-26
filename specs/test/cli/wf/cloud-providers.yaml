@@ -1,0 +1,163 @@
+# AO workflow — scenario: cloud-providers
+#
+# THE FOUR CLOUD DNS PROVIDERS, EACH AGAINST ITS STAND-IN: one process on
+# the loopback serves enough of Amazon Route 53 (every request's SigV4
+# signature checked), Azure DNS with Entra ID's token endpoint, Google Cloud
+# DNS with its token endpoint (the service account's RS256 JWT checked with
+# openssl) and Cloudflare's API v4, from one state file. Nothing leaves the
+# loopback: no real cloud endpoint, no real account, no real DNS. For each
+# kind a non-production zone: list providers shows the kind built; list
+# zones finds the zone at it; import zone writes its desired state from the
+# provider and plan finds nothing to change; a second address for www and a
+# new name in the file are planned and applied (--dry-run false) and the
+# zone planned again is clean; create record, set ttl, delete record each
+# change exactly one record and list records shows it (the stand-in's state
+# holds it too). Then a wrong login per kind (a wrong secret key, client
+# secret, service account key, token, API token) is refused with its
+# meaning — and the secret is never in what dnsm says.
+name: cloud-providers
+description: |-
+  Scenario: dnsm route53 | azure | google | cloudflare against a local stand-in of their four APIs — list providers (built), list zones, import zone from the provider, plan + apply zone --dry-run false (a set grown, a name added), create record | set ttl | delete record, list records shows each change; a refused login of each kind says its meaning and never the secret.
+runner: shell
+variables:
+  WORK: ''   # the scratch for captures. Required.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    ZONE_RIGHTS_LOG: $CASE_TMP/work/zone-rights.log
+tier: single-fake
+audience: quick
+kinds: [cli, integration]
+tasks:
+- name: start-the-cloud-estate
+  command: >-
+    set -e; mkdir -p "${WORK}" "${HOME}"; bash "${REPO}/specs/test/cli/fixtures/cloud-estate.sh" start "${WORK}/cloud";
+    mkdir -p "${AO_HOME}/config/dnsm"; echo "AO_DNSM_FOUR_EYES_AOEX=${REPO}/specs/test/cli/fixtures/standins/aoex-four-eyes" >> "${AO_HOME}/config/dnsm/dnsm.env"
+- name: the-four-kinds-are-built
+  depends_on: [start-the-cloud-estate]
+  command: >-
+    set -e; aoex dnsm list providers > "${WORK}/providers.txt";
+    for k in route53 azure google cloudflare; do grep -q "^$k  *built  " "${WORK}/providers.txt"; done;
+    grep -q '^route53  *route53  *built  *r53.example.net' "${WORK}/providers.txt";
+    aoex dnsm list providers --output json > "${WORK}/providers.json";
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); k={x["kind"]: x for x in d["kinds"]}; assert all(k[x]["state"] == "built" for x in ("route53", "azure", "google", "cloudflare")), k' "${WORK}/providers.json";
+    ! grep -q 'standin' "${WORK}/providers.txt" || exit 1
+- name: route53-import-plan-apply-change
+  depends_on: [the-four-kinds-are-built]
+  command: >-
+    set -e; k=route53; z=r53.example.net; f="${AO_HOME}/config/dnsm/zones/$z.yaml";
+    aoex dnsm list zones --provider $k > "${WORK}/$k-zones.txt"; grep -q "^$z  *$k  *$k  *no " "${WORK}/$k-zones.txt";
+    aoex dnsm import zone --zone $z 2> "${WORK}/$k-imp.err"; grep -q "^DNSM1016I imported $z: [0-9]* record(s) from the provider $k → $f" "${WORK}/$k-imp.err";
+    aoex dnsm plan zone --zone $z 2> "${WORK}/$k-plan0.err" > /dev/null; grep -q "plan $z: 0 change(s)" "${WORK}/$k-plan0.err";
+    python3 -c 'import sys,yaml; p=sys.argv[1]; d=yaml.safe_load(open(p)); r=[x for x in d["records"] if not (x["name"] == "www" and x["type"] == "A")];
+    r += [{"name": "www", "type": "A", "values": ["192.0.2.10", "192.0.2.11"], "ttl": 300}, {"name": "api", "type": "CNAME", "value": "www.r53.example.net", "ttl": 300}]; d["records"] = r; yaml.safe_dump(d, open(p, "w"), sort_keys=False)' "$f";
+    aoex dnsm plan zone --zone $z --output json > "${WORK}/$k-plan.json";
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert sorted(c["line"] for c in d["changes"]) == ["add api 300 CNAME www.r53.example.net", "add www 300 A 192.0.2.11"] and d["production"] is False, d' "${WORK}/$k-plan.json";
+    aoex dnsm apply zone --zone $z --dry-run false 2> "${WORK}/$k-apply.err" > /dev/null; grep -q "^DNSM1010I apply zone $z: 2 of 2 change(s) made at $k" "${WORK}/$k-apply.err";
+    aoex dnsm plan zone --zone $z 2> "${WORK}/$k-plan1.err" > /dev/null; grep -q "plan $z: 0 change(s)" "${WORK}/$k-plan1.err";
+    out=$(aoex dnsm list records --zone $z --name www); grep -q "^www  *300  *A  *192.0.2.10" <<<"$out"; grep -q "^www  *300  *A  *192.0.2.11" <<<"$out";
+    aoex dnsm create record --zone $z --name note --type TXT --value 'hello from dnsm' --ttl 300 --dry-run false 2> "${WORK}/$k-add.err"; grep -q "^DNSM1010I create record $z: 1 of 1 change(s) made at $k" "${WORK}/$k-add.err";
+    python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); r=[x for x in s["zones"]["r53.example.net"]["records"] if x["name"] == "note.r53.example.net."]; assert len(r) == 1 and r[0]["type"] == "TXT" and "hello from dnsm" in r[0]["data"], r' "${WORK}/cloud/state.json";
+    aoex dnsm set ttl --zone $z --name note --type TXT --ttl 600 --dry-run false 2> "${WORK}/$k-ttl.err"; grep -q 'applied: set-ttl note TXT hello from dnsm 300 → 600' "${WORK}/$k-ttl.err";
+    out=$(aoex dnsm list records --zone $z --name note); grep -q '^note  *600  *TXT  *hello from dnsm' <<<"$out";
+    aoex dnsm delete record --zone $z --name note --type TXT --dry-run false 2> "${WORK}/$k-del.err"; grep -q "^DNSM1010I delete record $z: 1 of 1 change(s) made at $k" "${WORK}/$k-del.err";
+    out=$(aoex dnsm list records --zone $z --name note); ! grep -q 'hello from dnsm' <<<"$out" || exit 1;
+    grep -q "^$k " "${WORK}/cloud/api.log"
+- name: azure-import-plan-apply-change
+  depends_on: [route53-import-plan-apply-change]
+  command: >-
+    set -e; k=azure; z=azure.example.net; f="${AO_HOME}/config/dnsm/zones/$z.yaml";
+    aoex dnsm list zones --provider $k > "${WORK}/$k-zones.txt"; grep -q "^$z  *$k  *$k  *no " "${WORK}/$k-zones.txt";
+    aoex dnsm import zone --zone $z 2> "${WORK}/$k-imp.err"; grep -q "^DNSM1016I imported $z: [0-9]* record(s) from the provider $k → $f" "${WORK}/$k-imp.err";
+    aoex dnsm plan zone --zone $z 2> "${WORK}/$k-plan0.err" > /dev/null; grep -q "plan $z: 0 change(s)" "${WORK}/$k-plan0.err";
+    python3 -c 'import sys,yaml; p=sys.argv[1]; d=yaml.safe_load(open(p)); r=[x for x in d["records"] if not (x["name"] == "www" and x["type"] == "A")];
+    r += [{"name": "www", "type": "A", "values": ["192.0.2.20", "192.0.2.21"], "ttl": 300}, {"name": "api", "type": "CNAME", "value": "www.azure.example.net", "ttl": 300}]; d["records"] = r; yaml.safe_dump(d, open(p, "w"), sort_keys=False)' "$f";
+    aoex dnsm plan zone --zone $z --output json > "${WORK}/$k-plan.json";
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert sorted(c["line"] for c in d["changes"]) == ["add api 300 CNAME www.azure.example.net", "add www 300 A 192.0.2.21"] and d["production"] is False, d' "${WORK}/$k-plan.json";
+    aoex dnsm apply zone --zone $z --dry-run false 2> "${WORK}/$k-apply.err" > /dev/null; grep -q "^DNSM1010I apply zone $z: 2 of 2 change(s) made at $k" "${WORK}/$k-apply.err";
+    aoex dnsm plan zone --zone $z 2> "${WORK}/$k-plan1.err" > /dev/null; grep -q "plan $z: 0 change(s)" "${WORK}/$k-plan1.err";
+    out=$(aoex dnsm list records --zone $z --name www); grep -q "^www  *300  *A  *192.0.2.20" <<<"$out"; grep -q "^www  *300  *A  *192.0.2.21" <<<"$out";
+    aoex dnsm create record --zone $z --name note --type TXT --value 'hello from dnsm' --ttl 300 --dry-run false 2> "${WORK}/$k-add.err"; grep -q "^DNSM1010I create record $z: 1 of 1 change(s) made at $k" "${WORK}/$k-add.err";
+    python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); r=[x for x in s["zones"]["azure.example.net"]["records"] if x["name"] == "note.azure.example.net."]; assert len(r) == 1 and r[0]["type"] == "TXT" and "hello from dnsm" in r[0]["data"], r' "${WORK}/cloud/state.json";
+    aoex dnsm set ttl --zone $z --name note --type TXT --ttl 600 --dry-run false 2> "${WORK}/$k-ttl.err"; grep -q 'applied: set-ttl note TXT hello from dnsm 300 → 600' "${WORK}/$k-ttl.err";
+    out=$(aoex dnsm list records --zone $z --name note); grep -q '^note  *600  *TXT  *hello from dnsm' <<<"$out";
+    aoex dnsm delete record --zone $z --name note --type TXT --dry-run false 2> "${WORK}/$k-del.err"; grep -q "^DNSM1010I delete record $z: 1 of 1 change(s) made at $k" "${WORK}/$k-del.err";
+    out=$(aoex dnsm list records --zone $z --name note); ! grep -q 'hello from dnsm' <<<"$out" || exit 1;
+    grep -q "^$k " "${WORK}/cloud/api.log"
+- name: google-import-plan-apply-change
+  depends_on: [azure-import-plan-apply-change]
+  command: >-
+    set -e; k=google; z=gcp.example.net; f="${AO_HOME}/config/dnsm/zones/$z.yaml";
+    aoex dnsm list zones --provider $k > "${WORK}/$k-zones.txt"; grep -q "^$z  *$k  *$k  *no " "${WORK}/$k-zones.txt";
+    aoex dnsm import zone --zone $z 2> "${WORK}/$k-imp.err"; grep -q "^DNSM1016I imported $z: [0-9]* record(s) from the provider $k → $f" "${WORK}/$k-imp.err";
+    aoex dnsm plan zone --zone $z 2> "${WORK}/$k-plan0.err" > /dev/null; grep -q "plan $z: 0 change(s)" "${WORK}/$k-plan0.err";
+    python3 -c 'import sys,yaml; p=sys.argv[1]; d=yaml.safe_load(open(p)); r=[x for x in d["records"] if not (x["name"] == "www" and x["type"] == "A")];
+    r += [{"name": "www", "type": "A", "values": ["192.0.2.30", "192.0.2.31"], "ttl": 300}, {"name": "api", "type": "CNAME", "value": "www.gcp.example.net", "ttl": 300}]; d["records"] = r; yaml.safe_dump(d, open(p, "w"), sort_keys=False)' "$f";
+    aoex dnsm plan zone --zone $z --output json > "${WORK}/$k-plan.json";
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert sorted(c["line"] for c in d["changes"]) == ["add api 300 CNAME www.gcp.example.net", "add www 300 A 192.0.2.31"] and d["production"] is False, d' "${WORK}/$k-plan.json";
+    aoex dnsm apply zone --zone $z --dry-run false 2> "${WORK}/$k-apply.err" > /dev/null; grep -q "^DNSM1010I apply zone $z: 2 of 2 change(s) made at $k" "${WORK}/$k-apply.err";
+    aoex dnsm plan zone --zone $z 2> "${WORK}/$k-plan1.err" > /dev/null; grep -q "plan $z: 0 change(s)" "${WORK}/$k-plan1.err";
+    out=$(aoex dnsm list records --zone $z --name www); grep -q "^www  *300  *A  *192.0.2.30" <<<"$out"; grep -q "^www  *300  *A  *192.0.2.31" <<<"$out";
+    aoex dnsm create record --zone $z --name note --type TXT --value 'hello from dnsm' --ttl 300 --dry-run false 2> "${WORK}/$k-add.err"; grep -q "^DNSM1010I create record $z: 1 of 1 change(s) made at $k" "${WORK}/$k-add.err";
+    python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); r=[x for x in s["zones"]["gcp.example.net"]["records"] if x["name"] == "note.gcp.example.net."]; assert len(r) == 1 and r[0]["type"] == "TXT" and "hello from dnsm" in r[0]["data"], r' "${WORK}/cloud/state.json";
+    aoex dnsm set ttl --zone $z --name note --type TXT --ttl 600 --dry-run false 2> "${WORK}/$k-ttl.err"; grep -q 'applied: set-ttl note TXT hello from dnsm 300 → 600' "${WORK}/$k-ttl.err";
+    out=$(aoex dnsm list records --zone $z --name note); grep -q '^note  *600  *TXT  *hello from dnsm' <<<"$out";
+    aoex dnsm delete record --zone $z --name note --type TXT --dry-run false 2> "${WORK}/$k-del.err"; grep -q "^DNSM1010I delete record $z: 1 of 1 change(s) made at $k" "${WORK}/$k-del.err";
+    out=$(aoex dnsm list records --zone $z --name note); ! grep -q 'hello from dnsm' <<<"$out" || exit 1;
+    grep -q "^$k " "${WORK}/cloud/api.log"
+- name: cloudflare-import-plan-apply-change
+  depends_on: [google-import-plan-apply-change]
+  command: >-
+    set -e; k=cloudflare; z=cf.example.net; f="${AO_HOME}/config/dnsm/zones/$z.yaml";
+    aoex dnsm list zones --provider $k > "${WORK}/$k-zones.txt"; grep -q "^$z  *$k  *$k  *no " "${WORK}/$k-zones.txt";
+    aoex dnsm import zone --zone $z 2> "${WORK}/$k-imp.err"; grep -q "^DNSM1016I imported $z: [0-9]* record(s) from the provider $k → $f" "${WORK}/$k-imp.err";
+    aoex dnsm plan zone --zone $z 2> "${WORK}/$k-plan0.err" > /dev/null; grep -q "plan $z: 0 change(s)" "${WORK}/$k-plan0.err";
+    python3 -c 'import sys,yaml; p=sys.argv[1]; d=yaml.safe_load(open(p)); r=[x for x in d["records"] if not (x["name"] == "www" and x["type"] == "A")];
+    r += [{"name": "www", "type": "A", "values": ["192.0.2.40", "192.0.2.41"], "ttl": 300}, {"name": "api", "type": "CNAME", "value": "www.cf.example.net", "ttl": 300}]; d["records"] = r; yaml.safe_dump(d, open(p, "w"), sort_keys=False)' "$f";
+    aoex dnsm plan zone --zone $z --output json > "${WORK}/$k-plan.json";
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert sorted(c["line"] for c in d["changes"]) == ["add api 300 CNAME www.cf.example.net", "add www 300 A 192.0.2.41"] and d["production"] is False, d' "${WORK}/$k-plan.json";
+    aoex dnsm apply zone --zone $z --dry-run false 2> "${WORK}/$k-apply.err" > /dev/null; grep -q "^DNSM1010I apply zone $z: 2 of 2 change(s) made at $k" "${WORK}/$k-apply.err";
+    aoex dnsm plan zone --zone $z 2> "${WORK}/$k-plan1.err" > /dev/null; grep -q "plan $z: 0 change(s)" "${WORK}/$k-plan1.err";
+    out=$(aoex dnsm list records --zone $z --name www); grep -q "^www  *300  *A  *192.0.2.40" <<<"$out"; grep -q "^www  *300  *A  *192.0.2.41" <<<"$out";
+    aoex dnsm create record --zone $z --name note --type TXT --value 'hello from dnsm' --ttl 300 --dry-run false 2> "${WORK}/$k-add.err"; grep -q "^DNSM1010I create record $z: 1 of 1 change(s) made at $k" "${WORK}/$k-add.err";
+    python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); r=[x for x in s["zones"]["cf.example.net"]["records"] if x["name"] == "note.cf.example.net."]; assert len(r) == 1 and r[0]["type"] == "TXT" and "hello from dnsm" in r[0]["data"], r' "${WORK}/cloud/state.json";
+    aoex dnsm set ttl --zone $z --name note --type TXT --ttl 600 --dry-run false 2> "${WORK}/$k-ttl.err"; grep -q 'applied: set-ttl note TXT hello from dnsm 300 → 600' "${WORK}/$k-ttl.err";
+    out=$(aoex dnsm list records --zone $z --name note); grep -q '^note  *600  *TXT  *hello from dnsm' <<<"$out";
+    aoex dnsm delete record --zone $z --name note --type TXT --dry-run false 2> "${WORK}/$k-del.err"; grep -q "^DNSM1010I delete record $z: 1 of 1 change(s) made at $k" "${WORK}/$k-del.err";
+    out=$(aoex dnsm list records --zone $z --name note); ! grep -q 'hello from dnsm' <<<"$out" || exit 1;
+    grep -q "^$k " "${WORK}/cloud/api.log"
+- name: a-refused-login-says-its-meaning-never-the-secret
+  depends_on: [cloudflare-import-plan-apply-change]
+  command: >-
+    set -e; sec="${WORK}/cloud/secrets";
+    for p in bad-route53 bad-azure bad-google bad-google-token bad-cloudflare; do
+      aoex dnsm list zones --provider $p > /dev/null 2> "${WORK}/$p.err" || true; cat "${WORK}/$p.err";
+      grep -q "the login was refused" "${WORK}/$p.err";
+      for f in "$sec"/*; do case "$f" in *.pem|*.json) continue;; esac; ! grep -qF "$(cat "$f")" "${WORK}/$p.err" || { echo "$p says the secret of $f"; exit 1; }; done;
+      ! grep -q 'PRIVATE KEY' "${WORK}/$p.err" || exit 1;
+    done;
+    grep -q 'SignatureDoesNotMatch' "${WORK}/bad-route53.err"; grep -q 'invalid_client: AADSTS7000215' "${WORK}/bad-azure.err";
+    grep -q 'invalid_grant' "${WORK}/bad-google.err"; grep -q 'authError' "${WORK}/bad-google-token.err"; grep -q '9109 Invalid access token' "${WORK}/bad-cloudflare.err";
+    ! grep -qF "$(cat "$sec/route53-secret-access-key")" "${AO_DATA}/dnsm/audit.jsonl" || exit 1
+- name: stop-the-cloud-estate
+  depends_on: [a-refused-login-says-its-meaning-never-the-secret]
+  command: >-
+    bash "${REPO}/specs/test/cli/fixtures/cloud-estate.sh" stop "${WORK}/cloud"
+edges:
+- from: start-the-cloud-estate
+  to: the-four-kinds-are-built
+- from: the-four-kinds-are-built
+  to: route53-import-plan-apply-change
+- from: route53-import-plan-apply-change
+  to: azure-import-plan-apply-change
+- from: azure-import-plan-apply-change
+  to: google-import-plan-apply-change
+- from: google-import-plan-apply-change
+  to: cloudflare-import-plan-apply-change
+- from: cloudflare-import-plan-apply-change
+  to: a-refused-login-says-its-meaning-never-the-secret
+- from: a-refused-login-says-its-meaning-never-the-secret
+  to: stop-the-cloud-estate

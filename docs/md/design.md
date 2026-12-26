@@ -11,7 +11,7 @@ topic: dns
 
 | Object | What it is | Where it is |
 |---|---|---|
-| provider | a DNS service a zone lives at, of a kind dnsm speaks (cloudns, rfc2136; designs: powerdns, route53, infoblox) | `providers:` of `$AO_HOME/config/dnsm/dnsm.yaml` |
+| provider | a DNS service a zone lives at, of a kind dnsm speaks (cloudns, rfc2136, powerdns, infoblox, route53, azure, google, cloudflare) | `providers:` of `$AO_HOME/config/dnsm/dnsm.yaml` |
 | zone | a DNS zone the estate manages (`aomation.net`), at its primary provider (and its mirrors and views' providers), production or not | `zones:` of dnsm.yaml, the providers' own lists, the desired-state files |
 | target | one provider a zone's records are written to, and the view it serves (primary, mirror, view) | `provider:`, `mirrors:`, `views:` of the zone in dnsm.yaml |
 | view | the answers one audience gets (split horizon: `internal`, `external`) — the common records and the view's own | `view:` of a record in the desired-state file |

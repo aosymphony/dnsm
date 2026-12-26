@@ -119,7 +119,7 @@ aoex dnsm list records --zone Z [--type T] [--name N] [--provider P] [--output �
 aoex dnsm list providers [--output …]
 ```
 
-- The kinds (cloudns live, rfc2136 built, bind = rfc2136; powerdns, route53, infoblox designs) with their keys.
+- The kinds (cloudns live; rfc2136, powerdns, infoblox, route53, azure, google, cloudflare built; bind = rfc2136) with their keys.
 - The configured providers with their kind, their zones and the references they name — no secret is read, no provider spoken to.
 
 ## list audit

@@ -10,7 +10,7 @@
 - Every change is a line of `$AO_DATA/dnsm/audit.jsonl`, SHA-256-chained (the fleet's journal): who, when, the zone, the change, the digest, the approval, the outcome — never a secret; `list audit` shows it and proves the chain.
 - `check record | zone` asks every authoritative server of the zone directly (no recursion, no cache) and waits up to `--wait-for` seconds until all answer what should be there.
 - `import zone` writes a zone's desired-state file from what its provider holds or from a BIND zone file; `export zone` writes a zone as a desired-state file or a zone file.
-- Providers: **ClouDNS** (live: its HTTP API, the API user or an API sub-user by number or by name — the estate's login), **RFC 2136** (built: any server taking TSIG-signed updates and transfers — BIND, Knot, PowerDNS, Windows DNS; tested against BIND 9.20), **PowerDNS API** (live: recorded against PowerDNS Authoritative 5.0.11 in podman), **Infoblox WAPI** (built: tested against a WAPI stand-in; a real NIOS run needs a licence); Route 53 is a design ([providers.md](docs/md/providers.md)).
+- Providers: **ClouDNS** (live: its HTTP API, the API user or an API sub-user by number or by name — the estate's login), **RFC 2136** (built: any server taking TSIG-signed updates and transfers — BIND, Knot, PowerDNS, Windows DNS; tested against BIND 9.20), **PowerDNS API** (live: recorded against PowerDNS Authoritative 5.0.11 in podman), **Infoblox WAPI** (built: tested against a WAPI stand-in; a real NIOS run needs a licence), **Amazon Route 53**, **Azure DNS**, **Google Cloud DNS**, **Cloudflare** (built: their HTTP APIs, tested against local stand-ins; live-unverified) ([providers.md](docs/md/providers.md)).
 - Secrets are named by reference (`file:`, `env:`, `safe://`, `vault:`, `credential:`) and read when a provider is made — never printed, never in a message, never in the audit.
 - The library is cert's too: `dnsm-core` carries the challenge hook (`challenge::set_txt` / `clear_txt`) cert's ACME dns-01 moves onto, so the fleet has one ClouDNS client and one RFC 2136 client.
 
@@ -23,6 +23,7 @@
 | `dnsm-rfc2136` | the RFC 2136 provider |
 | `dnsm-powerdns` | the PowerDNS provider (the Authoritative Server's HTTP API) |
 | `dnsm-infoblox` | the Infoblox NIOS provider (WAPI) |
+| `dnsm-cloud` | the cloud providers: Amazon Route 53 (SigV4), Azure DNS, Google Cloud DNS, Cloudflare |
 | `aoex-dnsm` | `aoex dnsm list zones \| records \| providers \| audit`, `show record`, `plan zone`, `apply zone`, `create record`, `delete record`, `set ttl`, `check record \| zone`, `import zone`, `export zone` |
 
 > **substrate · platform** · kind service · surfaces: CLI (`aoex dnsm`), GUI (Estate › DNS, and the family's own views)
@@ -46,7 +47,7 @@ aoex dnsm list audit --zone aomation.net
 
 - [design.md](docs/md/design.md) — the model, the desired state, the plan and its order, four eyes, the audit, the check, the library cert stands on
 - [commands.md](docs/md/commands.md) — every command
-- [providers.md](docs/md/providers.md) — ClouDNS, RFC 2136, and the designs for PowerDNS, Route 53, Infoblox
+- [providers.md](docs/md/providers.md) — ClouDNS, RFC 2136, Route 53, Azure DNS, Google Cloud DNS, Cloudflare, and the designs for PowerDNS, Infoblox
 - [configs.md](docs/md/configs.md) — dnsm.yaml, the desired-state file, the settings
 - [scripts.md](docs/md/scripts.md) — the entry point and the shell forms of the cards
 - [tests.md](docs/md/tests.md) — the tests

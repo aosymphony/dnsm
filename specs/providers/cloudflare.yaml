@@ -1,0 +1,27 @@
+# dnsm's manifest part for this provider (ao-ao/docs/md/provider-concept.md
+# §2.3): what dnsm does with the outside system for ITS purpose (a zone's
+# records at a cloud DNS service, kept as desired state).
+# Checked by `aoex prvd check`. `version` is this PART's own version; `state`
+# is the maturity of the code — live = proven against the product, partial =
+# built and proven against a stand-in or by unit tests only, stub = code not
+# wired, planned = declared, no code.
+provider: cloudflare
+title: Cloudflare
+vendor: Cloudflare, Inc.
+what: "Cloudflare's authoritative DNS — zones of single records reached by its API v4 with an API token; dnsm lists the zones, reads and writes their records and never touches the proxy"
+class: dns-ipam
+subclass: dns
+version: 0.1.0
+state: partial
+licence: MPL-2.0
+docs: [docs/md/providers.md]
+delivery:
+  external: {}
+contributes:
+  - point: dnsm.dns-provider@1
+    name: cloudflare
+    load: builtin
+    crate: dnsm-cloud
+    operations: [list-zones, list-records, add, remove, set-ttl]
+    state: partial
+    note: "lib/cloud/src/cloudflare.rs: an API token by reference (api_token_ref) as bearer, struck from every message; API v4: zones (by name; a pinned zone_id checked), dns_records (paged), POST to add (MX priority, SRV and CAA data, TXT quoted strings of 255; proxied false for A, AAAA, CNAME — the proxy never turned on), PATCH ttl (a proxied record's ttl is Cloudflare's own: refused, the proxy left alone), DELETE by id; a ttl of 1 (automatic) or 60 to 86400 checked before any call; refusals 9109, 10000, 81057/81058, 971 and HTTP 429 with their meaning, the rate limit waited out. PROVEN WHERE: unit tests against a fake API on the loopback; the CLI scenario cloud-providers against a stand-in. PARTIAL because NOT PROVEN: a run against Cloudflare itself — it needs a Cloudflare account of the estate (a USER decision)"

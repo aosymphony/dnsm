@@ -1,0 +1,30 @@
+[package]
+name = "dnsm-cloud"
+description = "AO Platform — DNS management: the cloud DNS providers Amazon Route 53 (SigV4), Azure DNS (Entra ID client credentials), Google Cloud DNS (a service account's RS256 token) and Cloudflare (an API token), each a record set or a record at a time, refusals said with what they mean"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+readme.workspace = true
+publish = false
+
+[lib]
+name = "dnsm_cloud"
+path = "src/lib.rs"
+
+[dependencies]
+dnsm-core  = { workspace = true }
+fndn-prim  = { workspace = true }
+fndn-tls   = { workspace = true }
+serde      = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml = { workspace = true }
+zeroize    = { workspace = true }
+ureq       = { workspace = true }
+aws-lc-rs  = { workspace = true }
+base64     = { workspace = true }
+rustls-native-certs = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

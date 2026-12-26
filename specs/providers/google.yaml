@@ -1,0 +1,27 @@
+# dnsm's manifest part for this provider (ao-ao/docs/md/provider-concept.md
+# §2.3): what dnsm does with the outside system for ITS purpose (a zone's
+# records at a cloud DNS service, kept as desired state).
+# Checked by `aoex prvd check`. `version` is this PART's own version; `state`
+# is the maturity of the code — live = proven against the product, partial =
+# built and proven against a stand-in or by unit tests only, stub = code not
+# wired, planned = declared, no code.
+provider: google
+title: Google Cloud DNS
+vendor: Google
+what: "the DNS service of Google Cloud — managed zones of resource record sets in a project, changed by changes that become done on all its name servers; dnsm lists the managed zones, reads and writes their record sets"
+class: dns-ipam
+subclass: dns
+version: 0.1.0
+state: partial
+licence: MPL-2.0
+docs: [docs/md/providers.md]
+delivery:
+  external: {}
+contributes:
+  - point: dnsm.dns-provider@1
+    name: google
+    load: builtin
+    crate: dnsm-cloud
+    operations: [list-zones, list-records, add, remove, set-ttl, zone-updated]
+    state: partial
+    note: "lib/cloud/src/google.rs: a service account's JSON key by reference (credentials_ref) signs a JWT RS256 (aws-lc-rs; scope ndev.clouddns.readwrite) exchanged at its token_uri for a bearer token — or a token minted elsewhere (access_token_ref); Cloud DNS API v1: managedZones (by dnsName; a pinned managed_zone checked), rrsets (paged; one by name and type; routing-policy sets left out), changes.create with the set as it is among deletions and as it shall be among additions, changes.get done as zone-updated; the key, the JWT and the token struck from every message. PROVEN WHERE: unit tests against a fake API and token endpoint on the loopback (the JWT verified against the key's public half); the CLI scenario cloud-providers against a stand-in that verifies the JWT with openssl. PARTIAL because NOT PROVEN: a run against Google Cloud itself — it needs a project and a service account of the estate (a USER decision)"

@@ -5,7 +5,7 @@
 //! ```yaml
 //! providers:
 //!   cloudns:                       # the provider's name, as zones name it
-//!     kind: cloudns                # cloudns | rfc2136 | powerdns | infoblox (built); route53 (design)
+//!     kind: cloudns                # cloudns | rfc2136 | powerdns | infoblox | route53 | azure | google | cloudflare (built)
 //!     sub_auth_user_ref: 'file:/appl/ao/config/secrets/dnsm/cloudns-sub-auth-user'
 //!     auth_password_ref: 'file:/appl/ao/config/secrets/dnsm/cloudns-auth-password'
 //!   lab-bind:
