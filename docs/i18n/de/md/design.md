@@ -1,23 +1,27 @@
 ---
 kind: design
 topic: dns
-translated_from: {source: md/design.md, sha256: f0eb345d612e0e57c5a6b16b6242acdc08054c4b84d455f8f5785fac4855b341, lang: de}
+translated_from: {source: md/design.md, sha256: 7f49a9726db6f3f99d820e601fa4022f73c23afb1cf40a158cd2b55ffba38ba8, lang: de}
 ---
 
 # DNS-Verwaltung als Sollzustand
 
-*Der Entwurf der Familie dnsm: was sie verwaltet, wie die Einträge einer Zone als Sollzustand gehalten werden, der Plan und seine Reihenfolge, das Vier-Augen-Prinzip, das Audit, die Prüfung gegen die Nameserver und die Bibliothek, auf der das dns-01 von cert steht.*
+*Der Entwurf der Familie dnsm: was sie verwaltet, wie die Einträge einer Zone als Sollzustand gehalten werden, der Plan und seine Reihenfolge, das Vier-Augen-Prinzip und die Rechte je Zone, das Audit, eine Zone bei mehreren Providern und ihre Sichten, die Abweichung (Drift), die Prüfung gegen die Nameserver, DNSSEC und die Bibliothek, auf der das dns-01 von cert steht.*
 
 ## Die Objekte
 
 | Objekt | Was es ist | Wo es ist |
 |---|---|---|
-| Provider | ein DNS-Dienst, bei dem eine Zone liegt, von einer Art, die dnsm spricht (cloudns, rfc2136; Entwürfe: powerdns, route53, infoblox) | `providers:` von `$AO_HOME/config/dnsm/dnsm.yaml` |
-| Zone | eine DNS-Zone, die der Bestand verwaltet (`aomation.net`), bei einem Provider, Produktion oder nicht | `zones:` von dnsm.yaml, die eigenen Listen der Provider, die Sollzustandsdateien |
+| Provider | ein DNS-Dienst, bei dem eine Zone liegt, von einer Art, die dnsm spricht (cloudns, rfc2136, powerdns, infoblox, route53, azure, google, cloudflare) | `providers:` von `$AO_HOME/config/dnsm/dnsm.yaml` |
+| Zone | eine DNS-Zone, die der Bestand verwaltet (`aomation.net`), bei ihrem primären Provider (und den Providern ihrer Spiegel und Sichten), Produktion oder nicht | `zones:` von dnsm.yaml, die eigenen Listen der Provider, die Sollzustandsdateien |
+| Ziel | ein Provider, zu dem die Einträge einer Zone geschrieben werden, und die Sicht, die er bedient (primär, Spiegel, Sicht) | `provider:`, `mirrors:`, `views:` der Zone in dnsm.yaml |
+| Sicht | die Antworten, die ein Kreis von Fragenden bekommt (Split Horizon: `internal`, `external`) – die gemeinsamen Einträge und die eigenen der Sicht | `view:` eines Eintrags in der Sollzustandsdatei |
 | Eintrag | ein Name, ein Typ, ein Wert, eine Lebensdauer (TTL) | beim Provider; als Soll in der Datei der Zone |
 | Eintragssatz | die Einträge eines Namens und eines Typs (`www A`) – was der Plan vergleicht | — |
 
-- Die Typen: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR. Andere Typen, die ein Provider hält (SOA, ALIAS, Web-Weiterleitungen, DNSKEY …), bleiben aus jeder Liste heraus und werden nie angefasst.
+- Die Typen: A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR, HTTPS, SVCB, TLSA, SSHFP, NAPTR, DS, ALIAS. Andere Typen, die ein Provider hält (SOA, DNSKEY, RRSIG, Web-Weiterleitungen …), bleiben aus jeder Liste heraus und werden nie angefasst.
+- ALIAS ist ein Typ des Providers (Auflösung an der Zone selbst): keine Form auf der Leitung, nie durch ein RFC-2136-Update geschrieben, nie bei einem Nameserver erfragt (`check zone` lässt ihn aus); er steht allein gegenüber A, AAAA und CNAME.
+- Ein Provider schreibt die Typen, die er kennt: der ClouDNS-Provider die neun und ALIAS (die anderen bei ClouDNS bleiben und werden nie angefasst; einen zu schreiben wird vor jedem Aufruf abgewiesen), der RFC-2136-Provider jeden Typ außer ALIAS.
 - Eine Zone ist Produktion, außer ihre Datei oder dnsm.yaml sagt `production: false`.
 
 ## Die kanonische Form
@@ -33,6 +37,12 @@ Jeder Eintrag wird in einer Form gehalten, gleich von welchem Provider oder aus 
 | SRV | `<priority> <weight> <port> <target>` |
 | CAA | `<flags> <tag> "<value>"` |
 | TXT | der Text, ohne Anführungszeichen, jede Länge (auf der Leitung wird er in Zeichenketten zu 255 geteilt) |
+| TLSA | `<usage> <selector> <matching type> <hex>` – die Hex-Ziffern kleingeschrieben, ein Wort |
+| SSHFP | `<algorithm> <fingerprint type> <hex>` |
+| DS | `<key tag> <algorithm> <digest type> <hex>` |
+| NAPTR | `<order> <preference> "<flags>" "<services>" "<regexp>" <replacement>` – die Zeichenketten in Anführungszeichen (kein Anführungszeichen oder Backslash darin), der Ersatz ein Host oder `.` |
+| SVCB, HTTPS | `<priority> <target> [<key>=<value> …]` – das Ziel ein Host oder `.`, die Parameter in der Reihenfolge ihrer Nummern (mandatory, alpn, no-default-alpn, port, ipv4hint, ech, ipv6hint, key<N>), Werte ohne Anführungszeichen; Priorität 0 (die Alias-Form) nimmt keine |
+| ALIAS | der Zielhost |
 
 ## Der Sollzustand
 
@@ -41,6 +51,7 @@ Jeder Eintrag wird in einer Form gehalten, gleich von welchem Provider oder aus 
 - Ein Eintragssatz, den die Datei nennt, ist VERWALTET: Er erhält genau die Werte und die TTL der Datei.
 - Ein Satz, den die Datei nicht nennt, wird GELASSEN – entfernt nur mit `prune: true`, und dann nie ein Name, der auf `keep` passt (Standard `_acme-challenge*`: die dns-01-Einträge von cert), noch der eigene NS-Satz der Zone.
 - Geprüft, bevor irgendetwas geplant wird: Ein CNAME steht allein an seinem Namen und nie an der Zone selbst; die Werte eines Satzes teilen eine TTL; ein Wert wird einmal genannt.
+- Ein Eintrag darf eine `view:` nennen – nur die Ziele, die diese Sicht bedienen, halten ihn; einen Eintrag ohne sie hält jedes Ziel. Die Regeln oben gelten je Sicht (die gemeinsamen Einträge und die eigenen der Sicht).
 - `import zone` schreibt die Datei aus dem, was der Provider hält (ein Plan direkt danach meldet nichts zu ändern), oder aus einer BIND-Zonendatei; eine bereits vorhandene Datei wird nie überschrieben.
 
 ## Der Plan
@@ -56,6 +67,21 @@ Jeder Eintrag wird in einer Form gehalten, gleich von welchem Provider oder aus 
 - Eine Änderung, die einen CNAME neben anderen Einträgen ließe, ist ein KONFLIKT: Der Plan sagt es, apply weist den ganzen Plan ab.
 - DER DIGEST: 12 Hex-Ziffern SHA-256 über die Zone und die Änderungszeilen – derselbe Plan, derselbe Digest; ein anderer Plan, ein anderer.
 
+## Eine Zone bei mehreren Providern, und ihre Sichten
+
+- Der Eintrag einer Zone in dnsm.yaml darf `mirrors:` nennen (Provider, die dieselben Einträge halten wie der primäre: ein zweiter Provider, ein sekundärer bei einem anderen Dienst) und `views:` (der Name einer Sicht → ihr Provider; Split Horizon: die internen Antworten beim internen Server); der primäre und seine Spiegel bedienen die `view:` der Zone (Standard `default`).
+- Jedes Ziel wird gegen seine Sicht des Sollzustands geplant; `plan zone` nennt jeden Plan (DNSM1004I) und einen Digest über alle (DNSM1034I) – eine Genehmigung deckt genau diese Änderungen bei genau diesen Providern.
+- `apply zone` führt sie Ziel für Ziel aus (das primäre zuerst), jede Änderung eine Audit-Zeile mit ihrem Provider; ein Konflikt in einem Plan weist alle ab.
+- `--provider` nennt ein Ziel: Nur dieses wird geplant, angewendet, gelistet.
+- `create record`, `delete record` und `set ttl` werden bei einer Zone mit mehreren Zielen abgewiesen, außer `--provider` nennt eines: Ein Eintrag, der bei einem Provider geändert wird, lässt die anderen zurück – die Sollzustandsdatei und `apply zone` ändern sie alle.
+
+## Drift
+
+- `check drift` plant jede Zone mit einer Sollzustandsdatei (jedes Ziel): Eine Zone, deren Provider von ihrer Datei abweichen, ist ABGEWICHEN (DNSM1030W, Exit 1); nichts wird geändert.
+- Es läuft als seine Karte nach Zeitplan: `aoex wfen create schedule --card "check drift" --every 1h`.
+- Die Abweichung wird über den Benachrichtiger gemeldet (Familie ntfr, `aoex ntfr send`): das Ereignis `dnsm.zone.drift` (Warnung; die Zone als Label, die Änderungen und der Digest im Text, ein Alarm je Zone durch seinen Dedup-Schlüssel) und, beim ersten Lauf, in dem die Zone wieder ihrer Datei entspricht, `dnsm.zone.drift.resolved`; was gemeldet wurde, steht in `$AO_DATA/dnsm/drift.json`. `--notify false` meldet niemandem etwas.
+- Eine Zone, deren Provider nicht gelesen werden kann, wird genannt und gezählt (Exit 1), nie als Drift.
+
 ## Anwenden, nach dem Vier-Augen-Prinzip
 
 - `apply zone`, `create record`, `delete record` und `set ttl` sind Probeläufe, außer mit `--dry-run false`: Der Probelauf gibt die Änderungen und den Digest aus, ändert nichts und schreibt kein Audit.
@@ -63,7 +89,8 @@ Jeder Eintrag wird in einer Form gehalten, gleich von welchem Provider oder aus 
 - Die Änderungen einer Zone haben den Grad `change` (die Zone bleibt; ein Plan lässt sich zurück anwenden); der Digest des Plans wird der Kontenebene genannt, die ihn in ihr Audit schreibt.
 - Die Genehmigung wird mit `aoex usrm request approval --for "aoex dnsm apply-zone --changes <digest>"` angefragt, von einem anderen Konto mit dem Recht approve erteilt und dnsm mit `--changes-approval <id>` übergeben (`--approval` ist das eigene Flag des Routers, geprüft gegen die ganze Kommandozeile).
 - Ohne sie wird nichts geändert (DNSM1006E, Exit 3), und DNSM1023I sagt, wie man anfragt; ein Bestand ohne Konten ist offen (gemeldet, DNSM1024W).
-- Eine Zone mit `production: false` fragt niemanden.
+- Eine Zone mit `production: false` fragt niemanden nach dem Vier-Augen-Prinzip.
+- DAS RECHT AN DER ZONE: Jede Änderung einer Zone (Produktion oder nicht) fragt die Kontenebene, ob der Aufrufer die Berechtigung `change` am Objekt der Zone `ao:dnsm:zone:<zone>` hält – `aoex usrm check access --account <caller> --permission change --on ao:dnsm:zone:<zone>` –, zusätzlich zum Recht am Kommando, das der Router prüft. Eine Erlaubnis auf `ao` oder `ao:dnsm` deckt jede Zone; ein Verbot auf `ao:dnsm:zone:aomation.net` oder eine Rolle, die nur auf `ao:dnsm:zone:lab.*` vergeben ist, begrenzt ein Konto auf seine Zonen. Abgewiesen: DNSM1028E nennt das Objekt und wie ein Administrator es erlaubt; nichts wird gesendet. Die Einstellung `dnsm.zones.rights` auf off überlässt es dem Recht am Kommando.
 - Die Änderungen werden eine nach der anderen gemacht; eine Änderung, die fehlschlägt, stoppt das Anwenden dort (Exit 1) – die gemachten bleiben, jede im Audit.
 - Danach wird die Zone erneut geplant; was noch abweicht, wird gemeldet (DNSM1011W).
 
@@ -82,6 +109,14 @@ Jeder Eintrag wird in einer Form gehalten, gleich von welchem Provider oder aus 
 - Die Server sind die NS-Einträge der Zone (bei den Resolvern dieses Hosts erfragt) oder `--nameservers host[:port],…`.
 - `--wait-for N` fragt erneut nach 1 s, 2 s, … bis zu 10 s Abstand, bis alle es beantworten oder N Sekunden vergangen sind; Exit 1 nennt jeden Server, der es nicht beantwortet.
 
+## DNSSEC
+
+- `check dnssec` fragt jeden autoritativen Server der Zone nach ihrem DNSKEY und ihrem SOA mit dem DO-Bit (EDNS0) und die Server der Elternzone (`--parent-nameservers`, sonst die NS-Einträge der Elternzone) nach dem DS der Zone.
+- Der Key Tag ist der aus RFC 4034, der DS-Digest SHA-1, SHA-256 oder SHA-384 über den Namen des Besitzers in Leitungsform und den Schlüssel; ein DS der Elternzone benennt einen Schlüssel, wenn Tag, Algorithmus und Digest übereinstimmen.
+- Die Zustände: `unsigned` (kein Schlüssel, kein DS), `unanchored` (signiert, kein DS bei der Elternzone – der zu veröffentlichende DS wird genannt, SHA-256 jedes Schlüssel-signierenden Schlüssels), `secure` (jeder Server signiert mit denselben Schlüsseln, ein DS benennt einen Schlüssel-signierenden Schlüssel), `broken` (DS-Einträge benennen keinen Schlüssel, oder DS ohne Schlüssel – prüfende Resolver weisen die Zone ab), `inconsistent` (die Server weichen voneinander ab, oder einer signiert nicht). Exit 0 bei secure oder unsigned, sonst 1.
+- Der DS wird bei der Elternzone als deren Eintrag veröffentlicht, wo dnsm sie verwaltet (`create record --type DS` oder die Sollzustandsdatei der Elternzone).
+- Das Signieren selbst ist Sache des Providers oder des Servers (`dnssec-policy` von BIND, PowerDNS, die Cloud-Dienste); dnsm prüft die Kette und schreibt den DS.
+
 ## Secrets
 
 - Die Secrets eines Providers werden in dnsm.yaml per Verweis genannt – `file:/path` (Modus 0600), `env:NAME`, `safe://<backend>/<path>#<field>`, `vault:…`, `credential:<name>` – die eine Grammatik und Auflösung der Flotte (`fndn_prim::secret`; `safe://` über den Resolver von safe, seine Richtlinie und seine Audit-Zeile).
@@ -91,11 +126,11 @@ Jeder Eintrag wird in einer Form gehalten, gleich von welchem Provider oder aus 
 
 ## Die Bibliothek, auf der cert steht
 
-- Der ACME-dns-01-Treiber von cert trägt eigene Clients für ClouDNS und RFC 2136; dnsm hat sie übernommen (`dnsm-cloudns`, `dnsm-rfc2136`, die DNS-Nachrichten in `dnsm_core::wire`) und von einem TXT-Eintrag auf jeden verwalteten Typ erweitert.
+- Der ACME-dns-01-Treiber von cert hat eigene Clients für ClouDNS und RFC 2136; dnsm hat sie übernommen (`dnsm-cloudns`, `dnsm-rfc2136`, die DNS-Nachrichten in `dnsm_core::wire`) und von einem TXT-Eintrag auf jeden verwalteten Typ erweitert.
 - `dnsm_core::challenge` ist der Haken, den eine dns-01-Bestellung braucht: `set_txt` (der Eintrag, hinzugefügt neben dem, was der Name hält) und `clear_txt` (genau dieser Eintrag entfernt, gefunden über seinen Wert).
-- Sobald cert von dnsm-core und den Provider-Crates abhängt, fallen seine eigenen Kopien weg: ein Client je Provider in der Flotte ([die Fortsetzung](#the-follow-up)).
+- Das dns-01 von cert nimmt einen Provider der Konfiguration von dnsm unter seinem Namen (`dns01.dnsm.provider`): derselbe Client, dieselbe Anmeldung, dieselben Abweisungen wie `aoex dnsm`; seine beiden eigenen Clients sind noch da ([die Fortsetzung](#the-follow-up)).
 
 ## Die Fortsetzung
 
-- Das dns-01 von cert auf der Bibliothek von dnsm: cert-drv-acme hängt von dnsm-core, dnsm-cloudns und dnsm-rfc2136 ab (alle MPL-2.0, offen); sein `DnsProvider` wird über `dnsm_core::challenge` zu `dnsm_core::Provider`; der Block `dns01:` seiner Verbindung behält seine Schlüssel (die Provider-Einträge sind dieselben Schlüssel); `dns01/cloudns.rs`, `rfc2136.rs`, `wire.rs` von cert werden entfernt; das Audit von cert bleibt sein eigenes.
+- Ein Client je Provider in der Flotte: Die eigenen `dns01/cloudns.rs`, `rfc2136.rs` und `wire.rs` von cert fallen weg; der Block `dns01:` seiner Verbindung behält seine Schlüssel; das Audit von cert bleibt sein eigenes.
 - Die geplante DNS-Arbeit des Bestands als Sollzustandsänderungen von `aomation.net` ([specs/example/zones/](../../specs/example/zones/)): die CNAMEs für das Wiki und `*.apps`, die Umschaltung der GUI-Namen auf die Floating-Adresse, die MailerSend-Einträge – jede eine Änderung der Datei, ein Plan, eine Genehmigung ihres Digests, ein Anwenden, eine Prüfung.

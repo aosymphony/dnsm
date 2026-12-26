@@ -125,11 +125,11 @@ Every record is held in one form, whichever provider or file it came from, so th
 
 ## The library cert stands on
 
-- cert's ACME dns-01 driver carries its own ClouDNS and RFC 2136 clients; dnsm took them over (`dnsm-cloudns`, `dnsm-rfc2136`, the DNS messages in `dnsm_core::wire`) and widened them from one TXT record to every managed type.
+- cert's ACME dns-01 driver has ClouDNS and RFC 2136 clients of its own; dnsm took them over (`dnsm-cloudns`, `dnsm-rfc2136`, the DNS messages in `dnsm_core::wire`) and widened them from one TXT record to every managed type.
 - `dnsm_core::challenge` is the hook a dns-01 order needs: `set_txt` (the record added beside what the name holds) and `clear_txt` (exactly that record removed, found by its value).
-- Once cert depends on dnsm-core and the provider crates, its own copies go: one client per provider in the fleet ([the follow-up](#the-follow-up)).
+- cert's dns-01 takes a provider of dnsm's configuration by its name (`dns01.dnsm.provider`): the same client, the same login, the same refusals as `aoex dnsm`; its own two clients are still there ([the follow-up](#the-follow-up)).
 
 ## The follow-up
 
-- cert's dns-01 on dnsm's library: cert-drv-acme depends on dnsm-core, dnsm-cloudns and dnsm-rfc2136 (all MPL-2.0, open); its `DnsProvider` becomes `dnsm_core::Provider` through `dnsm_core::challenge`; its connection's `dns01:` block keeps its keys (the provider entries are the same keys); cert's `dns01/cloudns.rs`, `rfc2136.rs`, `wire.rs` are removed; cert's audit stays its own.
+- One client per provider in the fleet: cert's own `dns01/cloudns.rs`, `rfc2136.rs` and `wire.rs` go; its connection's `dns01:` block keeps its keys; cert's audit stays its own.
 - The estate's planned DNS work as desired-state changes of `aomation.net` ([specs/example/zones/](../../specs/example/zones/)): the wiki and `*.apps` CNAMEs, the floating-address switch of the GUI names, the MailerSend records — each a change of the file, a plan, an approval of its digest, an apply, a check.
