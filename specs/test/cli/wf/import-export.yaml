@@ -20,6 +20,7 @@ sandbox:
     AO_HOME: $CASE_TMP/appl
     AO_DATA: $CASE_TMP/data
     HOME: $CASE_TMP/user
+    AO_SESSION_FILE: $CASE_TMP/no-session
 tier: single-fake
 audience: quick
 kinds: [cli, integration]

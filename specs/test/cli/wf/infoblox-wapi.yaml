@@ -22,6 +22,7 @@ sandbox:
     AO_HOME: $CASE_TMP/appl
     AO_DATA: $CASE_TMP/data
     HOME: $CASE_TMP/user
+    AO_SESSION_FILE: $CASE_TMP/no-session
     ZONE_RIGHTS_LOG: $CASE_TMP/work/zone-rights.log
 tier: single-fake
 audience: quick
