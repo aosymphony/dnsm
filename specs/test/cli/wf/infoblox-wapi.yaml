@@ -71,11 +71,11 @@ tasks:
   depends_on: [create-ttl-delete]
   command: >-
     set -e; S="${WORK}/ib/secrets";
-    cp -p "$S/infoblox-password" "$S/pw.kept"; ( umask 077; echo 'wrong-pa55' > "$S/infoblox-password" );
+    cp -p "$S/infoblox-password" "$S/pw.kept"; ( umask 077; echo 'wrong-''pa55' > "$S/infoblox-password" );
     rc=0; aoex dnsm list records --zone ddi.test > /dev/null 2> "${WORK}/badlogin.err" || rc=$?; cat "${WORK}/badlogin.err"; test "$rc" -eq 3;
     grep -q 'HTTP 401 Authorization Required — the login is not one the grid knows' "${WORK}/badlogin.err";
     cp -p "$S/pw.kept" "$S/infoblox-password";
-    ! grep -rqF -e 'fake-wapi:pa55' -e 'wrong-pa55' "${WORK}"/*.err "${WORK}"/*.txt "${WORK}/ib/api.log" "${AO_DATA}"
+    ! grep -rqF -e 'fake-wapi:''pa55' -e 'wrong-''pa55' "${WORK}"/*.err "${WORK}"/*.txt "${WORK}/ib/api.log" "${AO_DATA}"
 - name: stop-the-wapi
   depends_on: [a-refused-login]
   command: >-
