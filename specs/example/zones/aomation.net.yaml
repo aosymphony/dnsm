@@ -1,4 +1,4 @@
-# THE ZONE aomation.net AS IT IS (2026-11-29, read from ClouDNS by `aoex dnsm import zone` — the live read-only test of lane v1147-dnsm); the starting point of its desired state
+# THE ZONE aomation.net as `aoex dnsm import zone` read it from ClouDNS: an example of a desired-state file; the live zone may have moved on
 zone: aomation.net
 ttl: 3600
 prune: false
