@@ -5,12 +5,12 @@ topic: providers
 
 # DNSM providers
 
-*The DNS providers dnsm speaks, built and designed, and what each needs in dnsm.yaml. They contribute to dnsm's extension point `dnsm.dns-provider@1` (`specs/extension-points.yaml`); each has its manifest part in `specs/providers/`.*
+*The DNS providers dnsm speaks, what each is proven against, and what each needs in dnsm.yaml. They contribute to dnsm's extension point `dnsm.dns-provider@1` (`specs/extension-points.yaml`); each has its manifest part in `specs/providers/`.*
 
 | Kind | State | Reads | Writes | Zones listed |
 |---|---|---|---|---|
-| `cloudns` | live | `dns/records.json` | `add-record`, `mod-record`, `delete-record` | `dns/list-zones.json` |
-| `rfc2136` (`bind`) | built, tested against BIND 9.20 | a TSIG-signed AXFR | TSIG-signed updates | none — the zones dnsm.yaml gives it |
+| `cloudns` | reads live from the real service; writes tested against a stand-in only | `dns/records.json` | `add-record`, `mod-record`, `delete-record` | `dns/list-zones.json` |
+| `rfc2136` (`bind`) | live against BIND 9.20 in a container; no other server proven | a TSIG-signed AXFR | TSIG-signed updates | none — the zones dnsm.yaml gives it |
 | `powerdns` | live, recorded against PowerDNS Authoritative 5.0.11 in podman (scenario `powerdns-api`) | `GET …/zones/<zone>.` (the record sets) | `PATCH …/zones/<zone>.` (`REPLACE` \| `DELETE` per set) | `GET …/zones` |
 | `route53` | built, tested against a stand-in | `ListResourceRecordSets` | `ChangeResourceRecordSets` (UPSERT, DELETE of a set) | `ListHostedZones` |
 | `azure` | built, tested against a stand-in | `recordsets` | PUT, DELETE of a record set | `dnsZones` of the resource group |
@@ -19,7 +19,7 @@ topic: providers
 | `infoblox` | built, tested against a WAPI stand-in; not yet against an appliance | `GET record:<type>` per zone and view | `POST record:<type>`, `PUT <_ref>`, `DELETE <_ref>` | `GET zone_auth` of the view |
 
 - A provider of a kind that is only a design (none today) is accepted in dnsm.yaml; every call to it says it is not built yet and how it will work.
-- The four cloud kinds (`route53`, `azure`, `google`, `cloudflare`) are built and tested against local stand-ins of their APIs only (unit tests against fake APIs on the loopback; the CLI scenario `cloud-providers` against `specs/test/cli/fixtures/standins/cloud-apis.py`). They are LIVE-UNVERIFIED: a run against the real service needs a cloud account of the estate — a USER decision.
+- The four cloud kinds (`route53`, `azure`, `google`, `cloudflare`) are built and tested against local stand-ins of their APIs only (unit tests against fake APIs on the loopback; the CLI scenario `cloud-providers` against `specs/test/cli/fixtures/standins/cloud-apis.py`). They are LIVE-UNVERIFIED: a run against the real service needs a cloud account of the estate.
 - The four cloud kinds read and write the nine common types (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR); HTTPS, SVCB, TLSA, SSHFP, NAPTR, DS and ALIAS are left unmanaged there and a change of one is refused before any call.
 
 ## ClouDNS
@@ -75,7 +75,7 @@ zones:
 - A set-ttl is one update that deletes and adds the record: the server applies both or neither.
 - BIND refuses an MX or SRV that points at an in-zone name without an address: the plan adds addresses first.
 - Every type but ALIAS is written (HTTPS, SVCB, TLSA, SSHFP, NAPTR and DS in their wire forms, tested against BIND 9.20).
-- WINDOWS DNS: its secure updates are GSS-TSIG (Kerberos), which dnsm does not speak; a lab zone set to take nonsecure updates and to transfer to the dnsm host is reached with `unsigned: true` — anyone the server admits by address can then change the zone, so never a production zone. The recorded run is the scenario `rfc2136-windows-dns` (it needs a Windows Server lab host).
+- WINDOWS DNS: its secure updates are GSS-TSIG (Kerberos), which dnsm does not speak; a lab zone set to take nonsecure updates and to transfer to the dnsm host is reached with `unsigned: true` — anyone the server admits by address can then change the zone, so never a production zone. Prepared, not run yet: the scenario `rfc2136-windows-dns` (it needs a Windows Server lab host).
 
 ## PowerDNS Authoritative (HTTP API)
 
