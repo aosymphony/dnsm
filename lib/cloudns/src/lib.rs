@@ -130,14 +130,15 @@ impl CloudnsConfig {
 
 /// An HTTP agent: TLS on the AO provider (fndn-tls), the system's roots, no
 /// redirect followed, every request bounded.
-fn agent(timeout_secs: u64) -> ureq::Agent {
+fn agent(timeout_secs: u64) -> Result<ureq::Agent, String> {
+    fndn_tls::trust::named()?;
     let roots: Vec<ureq::tls::Certificate<'static>> = rustls_native_certs::load_native_certs().unwrap_or_default().iter().map(|c| ureq::tls::Certificate::from_der(c.as_ref()).to_owned()).collect();
     let tls = ureq::tls::TlsConfig::builder()
         .provider(ureq::tls::TlsProvider::Rustls)
         .unversioned_rustls_crypto_provider(fndn_tls::provider())
         .root_certs(ureq::tls::RootCerts::Specific(std::sync::Arc::new(roots)))
         .build();
-    ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(timeout_secs))).user_agent("ao-dnsm").http_status_as_error(false).max_redirects(0).tls_config(tls).build().new_agent()
+    Ok(ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(timeout_secs))).user_agent("ao-dnsm").http_status_as_error(false).max_redirects(0).tls_config(tls).build().new_agent())
 }
 
 /// The provider of one configuration entry.
@@ -292,7 +293,7 @@ impl Cloudns {
             id_param,
             id,
             password,
-            agent: agent(timeout_secs),
+            agent: agent(timeout_secs)?,
             min_interval: Duration::from_millis(cfg.min_interval_ms),
             retries: cfg.retries,
             retry_pause: Duration::from_secs(2),

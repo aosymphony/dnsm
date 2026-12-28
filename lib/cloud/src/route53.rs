@@ -166,7 +166,7 @@ impl Route53 {
             Some(r) => Some(dnsm_core::secret::read("route53 session_token_ref", r, "a Route 53 access key")?),
             None => None,
         };
-        let http = Http::new("route53", timeout_secs, cfg.retries);
+        let http = Http::new("route53", timeout_secs, cfg.retries)?;
         http.hide(&secret);
         if let Some(t) = &token {
             http.hide(t);

@@ -158,7 +158,7 @@ impl Google {
     /// The provider, its login read from its reference now.
     pub fn new(cfg: &GoogleConfig, timeout_secs: u64) -> Result<Self, String> {
         cfg.validate()?;
-        let http = Http::new("google", timeout_secs, cfg.retries);
+        let http = Http::new("google", timeout_secs, cfg.retries)?;
         let mut token = None;
         let login = match (&cfg.credentials_ref, &cfg.access_token_ref) {
             (Some(r), _) => {

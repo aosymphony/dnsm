@@ -128,7 +128,8 @@ pub struct Http {
 }
 
 impl Http {
-    pub fn new(kind: &'static str, timeout_secs: u64, retries: u32) -> Http {
+    pub fn new(kind: &'static str, timeout_secs: u64, retries: u32) -> Result<Http, String> {
+        fndn_tls::trust::named()?;
         let roots: Vec<ureq::tls::Certificate<'static>> = rustls_native_certs::load_native_certs().unwrap_or_default().iter().map(|c| ureq::tls::Certificate::from_der(c.as_ref()).to_owned()).collect();
         let tls = ureq::tls::TlsConfig::builder()
             .provider(ureq::tls::TlsProvider::Rustls)
@@ -143,7 +144,7 @@ impl Http {
             .tls_config(tls)
             .build()
             .new_agent();
-        Http { agent, kind, retries, retry_pause: Duration::from_secs(2), secrets: Mutex::new(Vec::new()) }
+        Ok(Http { agent, kind, retries, retry_pause: Duration::from_secs(2), secrets: Mutex::new(Vec::new()) })
     }
 
     /// `s` is a secret: struck from every text said from now on.

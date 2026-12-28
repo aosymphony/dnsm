@@ -109,6 +109,7 @@ impl InfobloxConfig {
 /// An HTTP agent: TLS on the AO provider (fndn-tls), the system's roots and
 /// the appliance's CA, no redirect followed, every request bounded.
 fn agent(timeout_secs: u64, ca_file: &str) -> Result<ureq::Agent, String> {
+    fndn_tls::trust::named()?;
     let mut roots: Vec<ureq::tls::Certificate<'static>> =
         rustls_native_certs::load_native_certs().unwrap_or_default().iter().map(|c| ureq::tls::Certificate::from_der(c.as_ref()).to_owned()).collect();
     if !ca_file.is_empty() {

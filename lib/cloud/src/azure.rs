@@ -248,7 +248,7 @@ impl Azure {
             return Err(format!("azure client_id_ref {}: a client id is a GUID", cfg.client_id_ref));
         }
         let client_secret = dnsm_core::secret::read("azure client_secret_ref", &cfg.client_secret_ref, "an Azure app registration")?;
-        let http = Http::new("azure", timeout_secs, cfg.retries);
+        let http = Http::new("azure", timeout_secs, cfg.retries)?;
         // the client id is held by reference too: Entra ID repeats it in its refusals
         http.hide(&client_id);
         http.hide(&client_secret);

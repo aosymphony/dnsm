@@ -175,7 +175,7 @@ impl Cloudflare {
         if token.is_empty() || token.len() > 512 || !token.bytes().all(|b| b.is_ascii_graphic()) {
             return Err(format!("cloudflare api_token_ref {}: an API token is one word of printable characters", cfg.api_token_ref));
         }
-        let http = Http::new("cloudflare", timeout_secs, cfg.retries);
+        let http = Http::new("cloudflare", timeout_secs, cfg.retries)?;
         http.hide(&token);
         Ok(Cloudflare { api: cfg.api.trim_end_matches('/').to_string(), http, token, zone_id: cfg.zone_id.clone(), zone_ids: Mutex::default() })
     }

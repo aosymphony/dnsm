@@ -87,14 +87,15 @@ impl PowerdnsConfig {
 
 /// An HTTP agent: TLS on the AO provider (fndn-tls), the system's roots, no
 /// redirect followed, every request bounded.
-fn agent(timeout_secs: u64) -> ureq::Agent {
+fn agent(timeout_secs: u64) -> Result<ureq::Agent, String> {
+    fndn_tls::trust::named()?;
     let roots: Vec<ureq::tls::Certificate<'static>> = rustls_native_certs::load_native_certs().unwrap_or_default().iter().map(|c| ureq::tls::Certificate::from_der(c.as_ref()).to_owned()).collect();
     let tls = ureq::tls::TlsConfig::builder()
         .provider(ureq::tls::TlsProvider::Rustls)
         .unversioned_rustls_crypto_provider(fndn_tls::provider())
         .root_certs(ureq::tls::RootCerts::Specific(std::sync::Arc::new(roots)))
         .build();
-    ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(timeout_secs))).user_agent("ao-dnsm").http_status_as_error(false).max_redirects(0).tls_config(tls).build().new_agent()
+    Ok(ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(timeout_secs))).user_agent("ao-dnsm").http_status_as_error(false).max_redirects(0).tls_config(tls).build().new_agent())
 }
 
 /// What PowerDNS's refusal (its status and words) means for the estate.
@@ -159,7 +160,7 @@ impl Powerdns {
             return Err(format!("powerdns api_key_ref {}: an API key is one line of text", cfg.api_key_ref));
         }
         let api = cfg.api.trim_end_matches('/').trim_end_matches("/api/v1");
-        Ok(Powerdns { zones_url: format!("{api}/api/v1/servers/{}/zones", cfg.server_id), key, agent: agent(timeout_secs) })
+        Ok(Powerdns { zones_url: format!("{api}/api/v1/servers/{}/zones", cfg.server_id), key, agent: agent(timeout_secs)? })
     }
 
     /// One call; a failure names the call, PowerDNS's words and their
