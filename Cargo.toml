@@ -64,7 +64,7 @@ aws-lc-rs    = "1"
 base64       = "0.22"
 zeroize      = "1"
 # the providers' HTTP (the ClouDNS API): blocking, TLS on the AO provider (no provider of its own)
-ureq         = { version = "3", default-features = false, features = ["rustls-no-provider", "json"] }
+ureq         = { version = "3.6.1", default-features = false, features = ["rustls-no-provider", "json"] }
 rustls-pki-types    = { version = "1.9", features = ["std"] }
 rustls-native-certs = "0.7"
 tempfile     = "3"
