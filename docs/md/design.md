@@ -50,6 +50,7 @@ Every record is held in one form, whichever provider or file it came from, so th
 - A record set the file names is MANAGED: made exactly the file's values and time to live.
 - A set the file does not name is LEFT — removed only with `prune: true`, and then never a name matching `keep` (default `_acme-challenge*`: cert's dns-01 records) nor the zone's own NS set.
 - Checked before anything is planned: a CNAME stands alone at its name and never at the zone itself; the values of one set share one time to live; a value is named once.
+- `prune: true` without a record is refused, for the file and for each provider: it would remove every record there.
 - A record may name a `view:` — held only by the targets serving that view; a record without one is held by every target. The rules above hold per view (the common records and the view's own).
 - `import zone` writes the file from what the provider holds (a plan right after says nothing to change) or from a BIND zone file; a file there already is never overwritten.
 
@@ -57,18 +58,21 @@ Every record is held in one form, whichever provider or file it came from, so th
 
 - The provider's records are read, the file's compared set by set: a missing value is an ADD, a value the file does not name a REMOVE, a differing time to live a SET-TTL.
 - THE ORDER keeps every name answered and every server's checks satisfied while the changes go in one by one:
-  1. a CNAME that goes — a CNAME stands alone, its name is then free;
+  1. a CNAME that goes, and the other records of a name that becomes a CNAME — a CNAME stands alone, its name must be free (a server may take the update and leave the CNAME out);
   2. the addresses added (A, AAAA) — an MX, SRV or CNAME added next may point at them (BIND refuses an MX to an in-zone name without an address);
   3. every other addition;
   4. the times to live;
   5. the removals of the other records;
   6. the addresses removed, last — nothing points at them any more.
 - A change that would leave a CNAME beside other records is a CONFLICT: the plan says it, apply refuses the whole plan.
+- A set the provider holds in a form dnsm does not change — an alias, a routing policy, a value it cannot read — is left out of every list and said (DNSM1035W); a change of it, or a CNAME beside it, is a CONFLICT. One such record does not hide the others.
+- An answer cut on its way, or without its list of records, is an error, never an empty zone.
 - THE DIGEST: 12 hex digits of SHA-256 over the zone and the change lines — the same plan, the same digest; another plan, another.
 
 ## A zone on several providers, and its views
 
 - A zone's entry in dnsm.yaml may name `mirrors:` (providers holding the same records as the primary: a second provider, a secondary at another service) and `views:` (a view's name → its provider; split horizon: the internal answers at the internal server); the primary and its mirrors serve the zone's `view:` (default `default`).
+- A provider only gets the common records and those of the view it serves, also when it is the only one of the zone; `list records`, `show record`, `check record`, `check zone` and `export zone` compare with that view. A view no provider serves is refused.
 - Each target is planned against its view of the desired state; `plan zone` says each plan (DNSM1004I) and one digest over all of them (DNSM1034I) — one approval covers exactly these changes at exactly these providers.
 - `apply zone` makes them target by target (the primary first), each change an audit line naming its provider; a conflict in any plan refuses them all.
 - `--provider` names one target: that one is planned, applied, listed.
@@ -79,7 +83,7 @@ Every record is held in one form, whichever provider or file it came from, so th
 - `check drift` plans every zone with a desired-state file (every target): a zone whose providers differ from its file has DRIFTED (DNSM1030W, exit 1); nothing is changed.
 - It runs on a schedule as its card: `aoex wfen define schedule --schedule dns-drift --calendar 'every 1h'`, then `aoex wfen schedule map assign --family dnsm --command 'check drift' --schedule dns-drift`.
 - Drift is told through the notifier (family ntfr, `aoex ntfr send`): the event `dnsm.zone.drift` (warning; the zone as its label, the changes and the digest in the text, one alert per zone by its dedup key) and, the first run the zone holds its file again, `dnsm.zone.drift.resolved`; what was told is kept in `$AO_DATA/dnsm/drift.json`. `--notify false` tells nobody.
-- A zone whose provider cannot be read is said and counted (exit 1), never drift.
+- A zone whose provider or whose file cannot be read is said and counted (exit 1), never drift.
 
 ## Applying, under four eyes
 
@@ -91,7 +95,10 @@ Every record is held in one form, whichever provider or file it came from, so th
 - A zone with `production: false` asks nobody for four eyes.
 - THE RIGHT ON THE ZONE: every change of a zone (production or not) asks the account plane whether the caller holds the `change` permission on the zone's object `ao:dnsm:zone:<zone>` — `aoex usrm check access --account <caller> --permission change --on ao:dnsm:zone:<zone>` — beside the right on the command the router checks. A grant on `ao` or `ao:dnsm` covers every zone; a deny on `ao:dnsm:zone:aomation.net`, or a role granted only on `ao:dnsm:zone:lab.*`, scopes an account to its zones. Refused: DNSM1028E names the object and how an administrator grants it; nothing is sent. The setting `dnsm.zones.rights` off leaves it to the command's right.
 - The changes are made one by one; a change that fails stops the apply there (exit 1) — the made ones stay, each in the audit.
-- Afterwards the zone is planned again; what still differs is said (DNSM1011W).
+- Afterwards every changed target is read and planned again: what still differs is said (DNSM1011W), a zone that cannot be read again too (DNSM1036E); both end with exit 1.
+- One change of a zone at a time on a node (`$AO_DATA/dnsm/locks/<zone>.lock`). Against changes made elsewhere: Route 53 gets the set as it was read and the new one in one batch, Azure DNS the etag, Google Cloud DNS the old set as a deletion — each refuses when the set changed meanwhile; PowerDNS has no such condition, the set is read right before it is written.
+- A change is made only when the audit can be written; one whose line cannot be written stops the apply (exit 1).
+- `delete record` without `--value` never removes the zone's own name servers.
 
 ## The audit
 

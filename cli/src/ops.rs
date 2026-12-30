@@ -107,7 +107,25 @@ fn zone(env: &Env, cfg: &Config, zone: &str, file: &str, provider: &str) -> Resu
 }
 
 fn records_of(p: &dyn Provider, provider: &str, zone: &str) -> Result<Vec<Record>, Fail> {
-    p.list_records(zone).map_err(|e| fail(3, 1003, &[("provider", provider), ("reason", &e)]))
+    let r = p.list_records(zone).map_err(|e| fail(3, 1003, &[("provider", provider), ("reason", &e)]))?;
+    let left = p.left_out();
+    if !left.is_empty() {
+        let mut sets: Vec<String> = left.iter().take(5).map(|l| format!("{} {} ({})", l.name, l.rtype, l.why)).collect();
+        if left.len() > sets.len() {
+            sets.push(format!("{} more", left.len() - sets.len()));
+        }
+        say(1035, &[("zone", zone), ("provider", provider), ("count", &left.len().to_string()), ("sets", &sets.join("; "))]);
+    }
+    Ok(r)
+}
+
+/// ONE CHANGE OF A ZONE AT A TIME on this node: held until the command ends, so that no plan is made from what another
+/// command is just changing.
+fn hold(env: &Env, zone: &str) -> Result<std::fs::File, Fail> {
+    let dir = env.paths.audit.with_file_name("locks");
+    let path = dir.join(format!("{zone}.lock"));
+    let made = std::fs::create_dir_all(&dir).and_then(|_| std::fs::OpenOptions::new().create(true).append(true).open(&path)).and_then(|f| f.lock().map(|_| f));
+    made.map_err(|e| fail(3, 1026, &[("reason", &format!("the lock of the zone {zone} ({}): {e}", path.display()))]))
 }
 
 /// Writes `v` (json, yaml) or `text`.
@@ -204,7 +222,12 @@ pub fn list_zones(env: &Env, only: &str, output: Output) -> Result<ExitCode, Fai
             if p.extension().and_then(|x| x.to_str()) != Some("yaml") {
                 continue;
             }
-            if let Ok(d) = DesiredFile::read(&p) {
+            let read = DesiredFile::read(&p);
+            if let Err(e) = &read {
+                say(1015, &[("file", &p.display().to_string()), ("reason", e)]);
+                unreached.push(p.display().to_string());
+            }
+            if let Ok(d) = read {
                 let prov = d.provider.clone().or_else(|| cfg.zones.get(&d.zone).and_then(|e| e.provider.clone())).unwrap_or_default();
                 if !only.is_empty() && prov != only {
                     continue;
@@ -242,7 +265,8 @@ pub fn list_zones(env: &Env, only: &str, output: Output) -> Result<ExitCode, Fai
             .collect::<Vec<_>>(),
     );
     out(output, &json!({"zones": list, "unreached": unreached}), &text);
-    Ok(ExitCode::SUCCESS)
+    // a list with a part missing is not the list
+    Ok(ExitCode::from(u8::from(!unreached.is_empty())))
 }
 
 fn s(v: &Value, k: &str) -> String {
@@ -260,7 +284,8 @@ pub fn list_records(env: &Env, zone_name: &str, rtype: &str, name: &str, provide
     let n = if name.is_empty() { None } else { Some(rel_name(&z.zone, name).map_err(|e| fail(3, 1026, &[("reason", &format!("--name {e}"))]))?) };
     let p = make_provider(&cfg, &z.provider, env.timeout)?;
     let all = records_of(p.as_ref(), &z.provider, &z.zone)?;
-    let managed = z.desired.as_ref().map(Desired::sets);
+    let own = z.own();
+    let managed = own.as_ref().map(Desired::sets);
     let rows: Vec<&Record> = all.iter().filter(|r| t.is_none_or(|t| r.rtype == t) && n.as_ref().is_none_or(|n| &r.name == n)).collect();
     let text = table(
         &["NAME", "TTL", "TYPE", "VALUE", "MANAGED"],
@@ -364,7 +389,8 @@ pub fn show_record(env: &Env, zone_name: &str, name: &str, rtype: &str, provider
     let n = rel_name(&z.zone, name).map_err(|e| fail(3, 1026, &[("reason", &format!("--name {e}"))]))?;
     let p = make_provider(&cfg, &z.provider, env.timeout)?;
     let have: Vec<Record> = records_of(p.as_ref(), &z.provider, &z.zone)?.into_iter().filter(|r| r.name == n && t.is_none_or(|t| r.rtype == t)).collect();
-    let want: Vec<Record> = z.desired.as_ref().map(|d| d.records.iter().filter(|r| r.name == n && t.is_none_or(|t| r.rtype == t)).cloned().collect()).unwrap_or_default();
+    let own = z.own();
+    let want: Vec<Record> = own.as_ref().map(|d| d.records.iter().filter(|r| r.name == n && t.is_none_or(|t| r.rtype == t)).cloned().collect()).unwrap_or_default();
     if have.is_empty() && want.is_empty() {
         return Err(fail(3, 1020, &[("name", &n), ("type", rtype), ("zone", &z.zone)]));
     }
@@ -382,7 +408,7 @@ pub fn show_record(env: &Env, zone_name: &str, name: &str, rtype: &str, provider
                     t.word().into(),
                     v.clone(),
                     h.map(|r| format!("yes (ttl {})", r.ttl)).unwrap_or_else(|| "no".into()),
-                    match (&z.desired, w) {
+                    match (&own, w) {
                         (None, _) => "-".into(),
                         (Some(_), Some(r)) => format!("yes (ttl {})", r.ttl),
                         (Some(_), None) => "no".into(),
@@ -444,16 +470,25 @@ fn plan_text(p: &Plan) -> String {
 /// The plan of a zone with a desired-state file.
 fn zone_plan(env: &Env, cfg: &Config, zone_name: &str, file: &str, provider: &str) -> Result<(ZoneCtx, Box<dyn Provider>, Plan), Fail> {
     let z = zone(env, cfg, zone_name, file, provider)?;
-    let Some(d) = z.desired.clone() else {
+    let Some(d) = z.own() else {
         return Err(fail(3, 1025, &[("zone", &z.zone), ("file", &env.paths.zone_file(&z.zone).display().to_string())]));
     };
+    not_emptied(&z, &d, &z.provider)?;
     let p = make_provider(cfg, &z.provider, env.timeout)?;
     for r in &d.records {
         p.check_ttl(r.ttl).map_err(|e| fail(3, 1002, &[("zone", &z.zone), ("reason", &format!("{}: {e}", r.line()))]))?;
     }
     let actual = records_of(p.as_ref(), &z.provider, &z.zone)?;
-    let pl = plan::plan(&d, &actual);
+    let pl = plan::beside(plan::plan(&d, &actual), &p.left_out());
     Ok((z, p, pl))
+}
+
+/// `prune` with no record for this provider would remove all it holds.
+fn not_emptied(z: &ZoneCtx, d: &Desired, provider: &str) -> Result<(), Fail> {
+    if d.prune && d.records.is_empty() {
+        return Err(fail(3, 1002, &[("zone", &z.zone), ("reason", &format!("prune: true, and the file has no record for {provider}: every record there would be removed"))]));
+    }
+    Ok(())
 }
 
 /// One target's plan (a zone with mirrors or views).
@@ -473,11 +508,12 @@ fn zone_plans(env: &Env, cfg: &Config, z: &ZoneCtx) -> Result<(Vec<TargetPlan>, 
     for t in &z.targets {
         let p = make_provider(cfg, &t.provider, env.timeout)?;
         let dv = d.for_view(&t.view);
+        not_emptied(z, &dv, &t.provider)?;
         for r in &dv.records {
             p.check_ttl(r.ttl).map_err(|e| fail(3, 1002, &[("zone", &z.zone), ("reason", &format!("{} at {}: {e}", r.line(), t.provider))]))?;
         }
         let actual = records_of(p.as_ref(), &t.provider, &z.zone)?;
-        let plan = plan::plan(&dv, &actual);
+        let plan = plan::beside(plan::plan(&dv, &actual), &p.left_out());
         plans.push(TargetPlan { target: t.clone(), provider: p, plan });
     }
     let parts: Vec<(String, String)> = plans.iter().map(|t| (format!("{} {}", t.target.provider, t.target.view), t.plan.digest.clone())).collect();
@@ -530,6 +566,7 @@ fn plan_zone_targets(env: &Env, cfg: &Config, z: &ZoneCtx, output: Output) -> Re
 }
 
 fn apply_zone_targets(env: &Env, cfg: &Config, z: &ZoneCtx, dry_run: bool, approval: &str, output: Output) -> Result<ExitCode, Fail> {
+    let _held = if dry_run { None } else { Some(hold(env, &z.zone)?) };
     let (plans, digest) = zone_plans(env, cfg, z)?;
     say_plans(z, &plans, &digest);
     let mut v = plans_json(z, &plans, &digest);
@@ -585,8 +622,18 @@ fn apply_zone_targets(env: &Env, cfg: &Config, z: &ZoneCtx, dry_run: bool, appro
         out(output, &v, &text);
         return Ok(ExitCode::from(1));
     }
+    let mut whole = true;
+    let mut left = 0;
+    for t in plans.iter().filter(|t| !t.plan.changes.is_empty()) {
+        let Some(d) = z.desired.as_ref().map(|d| d.for_view(&t.target.view)) else { continue };
+        match left_after(z, &d, t.provider.as_ref(), &t.target.provider) {
+            Some(n) => left += n,
+            None => whole = false,
+        }
+    }
+    v["left_after"] = json!(left);
     out(output, &v, &text);
-    Ok(ExitCode::SUCCESS)
+    Ok(ExitCode::from(u8::from(!whole || left > 0)))
 }
 
 pub fn plan_zone(env: &Env, zone_name: &str, file: &str, provider: &str, output: Output) -> Result<ExitCode, Fail> {
@@ -698,6 +745,12 @@ fn zone_right(env: &Env, z: &ZoneCtx) -> Result<String, Fail> {
 /// that fails. Returns how many were made and the first failure.
 fn make(env: &Env, z: &ZoneCtx, provider: &str, p: &dyn Provider, changes: &[Change], digest: &str, approval: &str) -> (usize, Option<String>) {
     let mut made = 0;
+    // a change is made only when it can be kept
+    if let Err(e) = audit::writable(&env.paths.audit) {
+        let e = format!("the audit {} cannot be written: {e} — nothing made", env.paths.audit.display());
+        say(1026, &[("reason", &e)]);
+        return (0, Some(e));
+    }
     for c in changes {
         let r = match c.op {
             Op::Add => p.add(&z.zone, &c.record).map(|_| ()),
@@ -709,7 +762,9 @@ fn make(env: &Env, z: &ZoneCtx, provider: &str, p: &dyn Provider, changes: &[Cha
             Err(e) => ("failed", e.clone()),
         };
         if let Err(e) = audit::append(&env.paths.audit, &audit::change_line(&z.zone, provider, c, digest, approval, outcome, &err)) {
-            eprintln!("{}", msg(1026, &[("reason", &format!("the audit {}: {e}", env.paths.audit.display()))]));
+            let e = format!("{} ({outcome}) is not in the audit {}: {e} — nothing more is changed", c.line(), env.paths.audit.display());
+            say(1026, &[("reason", &e)]);
+            return (made + usize::from(r.is_ok()), Some(e));
         }
         match r {
             Ok(()) => {
@@ -731,6 +786,7 @@ pub fn apply_zone(env: &Env, zone_name: &str, file: &str, provider: &str, dry_ru
     if zc.multi() {
         return apply_zone_targets(env, &cfg, &zc, dry_run, approval, output);
     }
+    let _held = if dry_run { None } else { Some(hold(env, &zc.zone)?) };
     let (z, p, pl) = zone_plan(env, &cfg, zone_name, file, provider)?;
     say(
         1004,
@@ -785,16 +841,31 @@ pub fn apply_zone(env: &Env, zone_name: &str, file: &str, provider: &str, dry_ru
         out(output, &v, &plan_text(&pl));
         return Ok(ExitCode::from(1));
     }
-    // planned again: what is still different
-    if let (Some(d), Ok(after)) = (&z.desired, p.list_records(&z.zone)) {
-        let again = plan::plan(d, &after);
-        if !again.changes.is_empty() {
-            say(1011, &[("zone", &pl.zone), ("left", &again.changes.len().to_string()), ("lines", &again.changes.iter().map(Change::line).collect::<Vec<_>>().join("; "))]);
-        }
-        v["left_after"] = json!(again.changes.len());
-    }
+    let left = match z.own() {
+        Some(d) => left_after(&z, &d, p.as_ref(), &z.provider),
+        None => Some(0),
+    };
+    v["left_after"] = json!(left);
     out(output, &v, &plan_text(&pl));
-    Ok(ExitCode::SUCCESS)
+    // a zone that still differs, or that nobody could read again, is not one that holds its desired state
+    Ok(ExitCode::from(u8::from(left != Some(0))))
+}
+
+/// PLANNED AGAIN after the changes: how many are still open at `provider`; `None`: it could not be read.
+fn left_after(z: &ZoneCtx, d: &Desired, p: &dyn Provider, provider: &str) -> Option<usize> {
+    match p.list_records(&z.zone) {
+        Ok(after) => {
+            let again = plan::plan(d, &after);
+            if !again.changes.is_empty() {
+                say(1011, &[("zone", &z.zone), ("left", &again.changes.len().to_string()), ("lines", &again.changes.iter().map(Change::line).collect::<Vec<_>>().join("; "))]);
+            }
+            Some(again.changes.len())
+        }
+        Err(e) => {
+            say(1036, &[("zone", &z.zone), ("provider", provider), ("reason", &e)]);
+            None
+        }
+    }
 }
 
 /// The one change of add / remove / set ttl.
@@ -820,6 +891,7 @@ pub fn one_change(env: &Env, what: OneChange, zone_name: &str, name: &str, rtype
     let t = RType::parse(rtype).map_err(|e| bad(format!("--type {e}")))?;
     let n = rel_name(&z.zone, name).map_err(|e| bad(format!("--name {e}")))?;
     let p = make_provider(&cfg, &z.provider, env.timeout)?;
+    let _held = if dry_run { None } else { Some(hold(env, &z.zone)?) };
     let have = records_of(p.as_ref(), &z.provider, &z.zone)?;
     let set: Vec<&Record> = have.iter().filter(|r| r.name == n && r.rtype == t).collect();
     let (verb, command, changes) = match &what {
@@ -835,6 +907,9 @@ pub fn one_change(env: &Env, what: OneChange, zone_name: &str, name: &str, rtype
         }
         OneChange::Remove { value } => {
             let v = if value.is_empty() { None } else { Some(dnsm_core::model::canon_value(&z.zone, t, value).map_err(bad)?) };
+            if v.is_none() && n == "@" && t == RType::Ns {
+                return Err(bad(format!("delete record: the name servers of {} itself — the zone would be served by nobody; name the one to remove (--value)", z.zone)));
+            }
             let c: Vec<Change> = set.iter().filter(|x| v.as_ref().is_none_or(|v| &x.value == v)).map(|x| Change { op: Op::Remove, record: (*x).clone(), ttl: None }).collect();
             ("delete-record", "delete record", c)
         }
@@ -848,12 +923,15 @@ pub fn one_change(env: &Env, what: OneChange, zone_name: &str, name: &str, rtype
             ("set-ttl", "set ttl", c)
         }
     };
+    if let Some(l) = p.left_out().iter().find(|l| l.name == n && l.rtype == t.word()) {
+        return Err(bad(format!("{command}: {} already holds {n} {t} in a form dnsm does not change ({})", z.provider, l.why)));
+    }
     let digest = plan::digest(&z.zone, &changes);
     let pl = Plan { zone: z.zone.clone(), unchanged: set.len().saturating_sub(changes.len()), left: 0, conflicts: Vec::new(), digest: digest.clone(), changes };
     let mut v = plan_json(&z, &pl);
     v["dry_run"] = json!(dry_run);
     // the desired-state file: a change it does not hold is undone by the next apply
-    if let Some(d) = &z.desired {
+    if let Some(d) = &z.own() {
         if d.sets().contains(&(n.clone(), t)) {
             v["desired_note"] = json!(format!("the zone's desired-state file manages {n} {t} — the next apply makes it the file's again; change the file to keep this"));
             say(1026, &[("reason", v["desired_note"].as_str().unwrap_or(""))]);
@@ -922,7 +1000,7 @@ pub fn check_record(env: &Env, zone_name: &str, name: &str, rtype: &str, value: 
     let n = rel_name(&z.zone, name).map_err(|e| bad(format!("--name {e}")))?;
     let (expected, from): (Vec<String>, &str) = if !value.is_empty() {
         (vec![dnsm_core::model::canon_value(&z.zone, t, value).map_err(bad)?], "--value")
-    } else if let Some(d) = z.desired.as_ref().filter(|d| d.sets().contains(&(n.clone(), t))) {
+    } else if let Some(d) = z.own().filter(|d| d.sets().contains(&(n.clone(), t))) {
         (d.records.iter().filter(|r| r.name == n && r.rtype == t).map(|r| r.value.clone()).collect(), "the desired-state file")
     } else {
         let p = make_provider(&cfg, &z.provider, env.timeout)?;
@@ -973,6 +1051,10 @@ pub fn check_zone(env: &Env, zone_name: &str, file: &str, wait_for: u64, nameser
         return Err(fail(3, 1002, &[("zone", zone_name), ("reason", &format!("the file {} is the zone {}", path.display(), d.zone))]));
     }
     let zone = d.zone.clone();
+    // the name servers of the zone answer the primary's view: another view's records are not to be found there
+    let view = Config::load(&env.paths.config).ok().and_then(|c| c.zones.get(&zone).and_then(|e| e.view.clone())).unwrap_or_else(|| dnsm_core::config::DEFAULT_VIEW.to_string());
+    let others: Vec<String> = d.views().into_iter().filter(|v| *v != view).collect();
+    let d = d.for_view(&view);
     let timeout = Duration::from_secs(env.timeout.min(10));
     let servers = check::servers(&zone, nameservers, timeout).map_err(|e| fail(3, 1002, &[("zone", &zone), ("reason", &e)]))?;
     let mut sets: BTreeMap<(String, RType), Vec<String>> = BTreeMap::new();
@@ -1010,7 +1092,10 @@ pub fn check_zone(env: &Env, zone_name: &str, file: &str, wait_for: u64, nameser
             })
             .collect::<Vec<_>>(),
     );
-    out(output, &json!({"zone": zone, "servers": servers.iter().map(|(n, _)| n).collect::<Vec<_>>(), "all_match": bad == 0, "waited_s": start.elapsed().as_secs(), "sets": results}), &text);
+    out(output, &json!({"zone": zone, "servers": servers.iter().map(|(n, _)| n).collect::<Vec<_>>(), "all_match": bad == 0, "views_not_asked": others, "waited_s": start.elapsed().as_secs(), "sets": results}), &text);
+    if !others.is_empty() {
+        say(1026, &[("reason", &format!("check zone {zone}: the view {view} was checked, not {}: their name servers are others (check record --nameservers)", others.join(", ")))]);
+    }
     if bad == 0 {
         Ok(ExitCode::SUCCESS)
     } else {
@@ -1081,6 +1166,7 @@ struct Drift {
 pub fn check_drift(env: &Env, only: &str, notify: bool, output: Output) -> Result<ExitCode, Fail> {
     let cfg = config(env)?;
     let mut zones: Vec<String> = Vec::new();
+    let mut bad_files: Vec<(String, String)> = Vec::new();
     if !only.is_empty() {
         dnsm_core::model::check_zone(only).map_err(|e| fail(3, 1002, &[("zone", only), ("reason", &e)]))?;
         zones.push(only.to_string());
@@ -1088,8 +1174,9 @@ pub fn check_drift(env: &Env, only: &str, notify: bool, output: Output) -> Resul
         for f in rd.flatten() {
             let p = f.path();
             if p.extension().and_then(|x| x.to_str()) == Some("yaml") {
-                if let Ok(d) = DesiredFile::read(&p) {
-                    zones.push(d.zone);
+                match DesiredFile::read(&p) {
+                    Ok(d) => zones.push(d.zone),
+                    Err(e) => bad_files.push((p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(), e)),
                 }
             }
         }
@@ -1100,6 +1187,11 @@ pub fn check_drift(env: &Env, only: &str, notify: bool, output: Output) -> Resul
     let before: BTreeMap<String, Value> = std::fs::read_to_string(&state_file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     let mut after = before.clone();
     let (mut rows, mut drifted, mut unread) = (Vec::new(), 0usize, 0usize);
+    for (z, e) in &bad_files {
+        say(1015, &[("file", &env.paths.zone_file(z).display().to_string()), ("reason", e)]);
+        unread += 1;
+        rows.push(json!({"zone": z, "provider": "", "drift": false, "error": e, "changes": 0, "conflicts": 0, "digest": "", "notified": ""}));
+    }
     for z in &zones {
         let planned = zone(env, &cfg, z, "", "").and_then(|ctx| {
             let (plans, digest) = zone_plans(env, &cfg, &ctx)?;
@@ -1151,7 +1243,9 @@ pub fn check_drift(env: &Env, only: &str, notify: bool, output: Output) -> Resul
         if let Some(dir) = state_file.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        let _ = std::fs::write(&state_file, serde_json::to_string_pretty(&after).unwrap_or_default());
+        if let Err(e) = fndn_prim::durable::atomic_write(&state_file, serde_json::to_string_pretty(&after).unwrap_or_default().as_bytes(), 0o600) {
+            say(1026, &[("reason", &format!("{}: {e} — a drift told now is told again", state_file.display()))]);
+        }
     }
     let text = table(
         &["ZONE", "PROVIDER", "DRIFT", "CHANGES", "DIGEST", "NOTIFIED"],
@@ -1170,7 +1264,7 @@ pub fn check_drift(env: &Env, only: &str, notify: bool, output: Output) -> Resul
             .collect::<Vec<_>>(),
     );
     out(output, &json!({"zones": rows, "drifted": drifted, "unread": unread}), &text);
-    say(1032, &[("count", &zones.len().to_string()), ("drifted", &drifted.to_string()), ("unread", &unread.to_string())]);
+    say(1032, &[("count", &(zones.len() + bad_files.len()).to_string()), ("drifted", &drifted.to_string()), ("unread", &unread.to_string())]);
     Ok(if drifted == 0 && unread == 0 { ExitCode::SUCCESS } else { ExitCode::from(1) })
 }
 
@@ -1228,7 +1322,7 @@ pub fn import_zone(env: &Env, zone_name: &str, from: ImportFrom, file: &str, pro
     if let Some(dir) = target.parent() {
         std::fs::create_dir_all(dir).map_err(|e| fail(3, 1015, &[("file", &dir.display().to_string()), ("reason", &e.to_string())]))?;
     }
-    std::fs::write(&target, &text).map_err(|e| fail(3, 1015, &[("file", &target.display().to_string()), ("reason", &e.to_string())]))?;
+    fndn_prim::durable::atomic_write(&target, text.as_bytes(), 0o644).map_err(|e| fail(3, 1015, &[("file", &target.display().to_string()), ("reason", &e.to_string())]))?;
     say(1016, &[("zone", zone_name), ("count", &records.len().to_string()), ("from", &source), ("file", &target.display().to_string())]);
     out(output, &v, "");
     Ok(ExitCode::SUCCESS)
@@ -1238,7 +1332,7 @@ pub fn export_zone(env: &Env, zone_name: &str, from: ExportFrom, format: ExportF
     let cfg = config(env)?;
     let z = zone(env, &cfg, zone_name, "", provider)?;
     let records = match from {
-        ExportFrom::Desired => z.desired.as_ref().map(|d| d.records.clone()).ok_or_else(|| fail(3, 1025, &[("zone", &z.zone), ("file", &env.paths.zone_file(&z.zone).display().to_string())]))?,
+        ExportFrom::Desired => z.own().map(|d| d.records).ok_or_else(|| fail(3, 1025, &[("zone", &z.zone), ("file", &env.paths.zone_file(&z.zone).display().to_string())]))?,
         ExportFrom::Provider => {
             let p = make_provider(&cfg, &z.provider, env.timeout)?;
             records_of(p.as_ref(), &z.provider, &z.zone)?
@@ -1268,7 +1362,7 @@ mod tests {
     // tests: list audit
     #[test]
     fn the_catalog_has_every_message_the_commands_emit() {
-        for n in 1001..=1034 {
+        for n in 1001..=1036 {
             assert!(!msg(n, &[]).contains("(no text)"), "DNSM{n}");
         }
         for n in [8001, 8002, 8003, 8004, 8120, 8121, 8122] {

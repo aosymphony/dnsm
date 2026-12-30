@@ -112,6 +112,12 @@ messages:
   1034:
     severity: I
     text: "plan {zone}: {targets} target(s), {changes} change(s) in all — digest {digest}"
+  1035:
+    severity: W
+    text: "{zone} at {provider}: {count} record set(s) are there and dnsm neither shows nor changes them: {sets}"
+  1036:
+    severity: E
+    text: "{zone} at {provider}: the changes are made, and the zone could not be read again: {reason}"
 
   # ── the shared policy command (ao-clap policy-lib; block 8000-8099 in
   # every family) ─────────────────────────────────────────────────
