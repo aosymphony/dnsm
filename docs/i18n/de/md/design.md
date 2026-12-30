@@ -54,6 +54,7 @@ Jeder Eintrag wird in einer Form gehalten, gleich von welchem Provider oder aus 
 - Geprüft, bevor irgendetwas geplant wird: Ein CNAME steht allein an seinem Namen und nie an der Zone selbst; die Werte eines Satzes teilen eine TTL; ein Wert wird einmal genannt.
 - Ein Eintrag kann eine `view:` nennen – gehalten nur von den Zielen, die diese Sicht bedienen; einen Eintrag ohne sie hält jedes Ziel. Die Regeln oben gelten je Sicht (die gemeinsamen Einträge und die eigenen der Sicht).
 - `import zone` schreibt die Datei aus dem, was der Provider hält (ein Plan direkt danach meldet nichts zu ändern), oder aus einer BIND-Zonendatei; eine bereits vorhandene Datei wird nie überschrieben.
+- `import zone --from kubernetes --cluster C --file F` liest die Objekte eines Clusters, wie dessen API sie ausgibt (JSON; Ingress, OKD-Route, HTTPRoute mit ihrem Gateway, Service vom Typ LoadBalancer; die Annotationen `external-dns.alpha.kubernetes.io/hostname`, `target`, `ttl`), und schreibt ihre Namen nach `zones/from-kubernetes/<zone>/<cluster>.yaml` (`lib/core/src/kube.rs`). dnsm meldet sich an keinem Cluster an und beobachtet keinen: Ein Workflow fragt den Cluster und startet den Import. Die eigene Datei der Zone wird nie angefasst und geht dem Eintrag eines Clusters vor. Ein Name, dessen Objekt noch keine Adresse hat, behält seinen Eintrag; einer, dessen Objekt weg ist, wandert nach `gone:`, und der nächste Plan entfernt genau diese Werte. Eine einzelne Seite einer Liste, eine Fehlerantwort und eine leere Antwort (ohne `--allow-empty true`) werden abgewiesen. Ohne `apply zone` mit seinen Rechten und der zweiten Person erreicht nichts einen Provider.
 
 ## Der Plan
 
@@ -66,7 +67,7 @@ Jeder Eintrag wird in einer Form gehalten, gleich von welchem Provider oder aus 
   5. das Entfernen der anderen Einträge;
   6. die entfernten Adressen, zuletzt – nichts zeigt mehr auf sie.
 - Eine Änderung, die einen CNAME neben anderen Einträgen ließe, ist ein KONFLIKT: Der Plan sagt es, apply weist den ganzen Plan ab.
-- Ein Satz, den der Provider in einer Form hält, die dnsm nicht ändert – ein Alias, eine Routing-Richtlinie, ein nicht lesbarer Wert –, fehlt in jeder Liste und wird genannt (DNSM1035W); eine Änderung an ihm oder ein CNAME neben ihm ist ein KONFLIKT. Ein solcher Eintrag verbirgt die anderen nicht.
+- Ein Satz, den der Provider in einer Form hält, die dnsm nicht ändert – ein Alias, eine Routing-Richtlinie, ein deaktivierter Eintrag oder ein Host-Eintrag von Infoblox, ein nicht lesbarer Wert –, fehlt in jeder Liste und wird genannt (DNSM1035W); eine Änderung an ihm oder ein CNAME neben ihm ist ein KONFLIKT. Ein solcher Eintrag verbirgt die anderen nicht.
 - Eine unterwegs abgeschnittene Antwort oder eine ohne ihre Liste der Einträge ist ein Fehler, nie eine leere Zone.
 - DER DIGEST: 12 Hex-Ziffern SHA-256 über die Zone und die Änderungszeilen – derselbe Plan, derselbe Digest; ein anderer Plan, ein anderer.
 
@@ -122,7 +123,10 @@ Jeder Eintrag wird in einer Form gehalten, gleich von welchem Provider oder aus 
 - Das Key-Tag ist das von RFC 4034, der DS-Digest SHA-1, SHA-256 oder SHA-384 über den Besitzernamen in seiner Form auf der Leitung und den Schlüssel; ein DS der übergeordneten Zone nennt einen Schlüssel, wenn Tag, Algorithmus und Digest übereinstimmen.
 - Die Zustände: `unsigned` (kein Schlüssel, kein DS), `unanchored` (signiert, kein DS bei der übergeordneten Zone – der zu veröffentlichende DS wird genannt, SHA-256 jedes Key-Signing-Keys), `secure` (jeder Server signiert mit denselben Schlüsseln, ein DS nennt einen Key-Signing-Key), `broken` (DS-Einträge nennen keinen Schlüssel, oder DS ohne Schlüssel – prüfende Resolver weisen die Zone ab), `inconsistent` (die Server unterscheiden sich, oder einer signiert nicht). Exit 0 bei secure oder unsigned, sonst 1.
 - Der DS wird bei der übergeordneten Zone als ihr Eintrag veröffentlicht, wo dnsm sie verwaltet (`create record --type DS` oder die Sollzustandsdatei der übergeordneten Zone).
-- Das Signieren selbst ist Sache des Providers oder des Servers (`dnssec-policy` von BIND, PowerDNS, die Cloud-Dienste); dnsm prüft die Kette und schreibt den DS.
+- `list steering` liest die Record-Sets einer Routing-Policy, und `set weight` ändert das Gewicht eines davon, auf Route 53: Das Set wird so, wie es gelesen wurde, gelöscht und mit dem neuen Gewicht wieder angelegt, in einem Batch; ein Set, das inzwischen jemand geändert hat, wird abgewiesen. Policies und Health-Checks anzulegen ist nicht gebaut; jedes andere Kommando lässt solche Sets in Ruhe.
+- `set signing --enabled true|false` schaltet das Signieren beim Provider ein oder aus, mit Schlüsseln, die der Provider macht und behält: PowerDNS (ein gemeinsamer Signierschlüssel, die Zone danach berichtigt), Cloudflare, Google Cloud DNS, Azure DNS; ein Probelauf als Vorgabe, Vier-Augen-Prinzip für eine Produktionszone, eine Zeile im Audit. `show signing` liest den Zustand und den DS, den der Provider nennt.
+- Das Signieren endet erst, wenn die übergeordnete Zone keinen DS mehr hält: ein DS, der noch da ist, oder eine übergeordnete Zone, die nicht gefragt werden konnte, führt zur Ablehnung (`--parent-nameservers` nennt ihre Server). Bei PowerDNS werden die Schlüssel der Zone dann gelöscht.
+- Von dnsm nicht geschaltet: Route 53 (es braucht einen eigenen Schlüssel des Kontos in AWS KMS), rfc2136 (der Server signiert nach seiner eigenen Einstellung, `dnssec-policy` von BIND), ClouDNS und Infoblox (nicht gebaut).
 
 ## Secrets
 

@@ -53,6 +53,7 @@ Every record is held in one form, whichever provider or file it came from, so th
 - `prune: true` without a record is refused, for the file and for each provider: it would remove every record there.
 - A record may name a `view:` — held only by the targets serving that view; a record without one is held by every target. The rules above hold per view (the common records and the view's own).
 - `import zone` writes the file from what the provider holds (a plan right after says nothing to change) or from a BIND zone file; a file there already is never overwritten.
+- `import zone --from kubernetes --cluster C --file F` reads the objects of a cluster as its API answers them (JSON; Ingress, OKD Route, HTTPRoute with its Gateway, Service of the type LoadBalancer; the annotations `external-dns.alpha.kubernetes.io/hostname`, `target`, `ttl`) and writes their names into `zones/from-kubernetes/<zone>/<cluster>.yaml` (`lib/core/src/kube.rs`). dnsm signs in to no cluster and watches none: a workflow asks the cluster and runs the import. The zone's own file is never touched and wins over a cluster's entry. A name whose object has no address yet keeps its entry; one whose object is gone moves to `gone:`, and the next plan removes exactly these values. A page of a list, an error answer and an empty answer (without `--allow-empty true`) are refused. Nothing reaches a provider without `apply zone`, its rights and its second person.
 
 ## The plan
 
@@ -65,7 +66,7 @@ Every record is held in one form, whichever provider or file it came from, so th
   5. the removals of the other records;
   6. the addresses removed, last — nothing points at them any more.
 - A change that would leave a CNAME beside other records is a CONFLICT: the plan says it, apply refuses the whole plan.
-- A set the provider holds in a form dnsm does not change — an alias, a routing policy, a value it cannot read — is left out of every list and said (DNSM1035W); a change of it, or a CNAME beside it, is a CONFLICT. One such record does not hide the others.
+- A set the provider holds in a form dnsm does not change — an alias, a routing policy, a disabled record or a host record of Infoblox, a value it cannot read — is left out of every list and said (DNSM1035W); a change of it, or a CNAME beside it, is a CONFLICT. One such record does not hide the others.
 - An answer cut on its way, or without its list of records, is an error, never an empty zone.
 - THE DIGEST: 12 hex digits of SHA-256 over the zone and the change lines — the same plan, the same digest; another plan, another.
 
@@ -121,7 +122,10 @@ Every record is held in one form, whichever provider or file it came from, so th
 - The key tag is RFC 4034's, the DS digest SHA-1, SHA-256 or SHA-384 over the owner's wire name and the key; a DS of the parent names a key when tag, algorithm and digest agree.
 - The states: `unsigned` (no key, no DS), `unanchored` (signed, no DS at the parent — the DS to publish is said, SHA-256 of each key-signing key), `secure` (every server signs with the same keys, a DS names a key-signing key), `broken` (DS records name no key, or DS without keys — validators refuse the zone), `inconsistent` (servers differ, or one does not sign). Exit 0 secure or unsigned, 1 otherwise.
 - The DS is published at the parent as a record of the parent zone where dnsm manages it (`create record --type DS`, or the parent's desired-state file).
-- Signing itself is the provider's or the server's (BIND's `dnssec-policy`, PowerDNS, the cloud services); dnsm checks the chain and writes the DS.
+- `list steering` reads the record sets of a routing policy and `set weight` changes the weight of one, on Route 53: the set as it was read is deleted and made again with the new weight in one batch, so a set somebody changed meanwhile is refused. Creating policies and health checks is not built; every other command leaves such sets alone.
+- `set signing --enabled true|false` switches the signing at the provider, with keys the provider makes and keeps: PowerDNS (a combined signing key, the zone rectified), Cloudflare, Google Cloud DNS, Azure DNS; a dry run by default, four eyes for a production zone, one line in the audit. `show signing` reads the state and the DS the provider names.
+- Signing ends only when the parent holds no DS any more: a DS that is there, or a parent that could not be asked, refuses it (`--parent-nameservers` names the parent's servers). On PowerDNS the zone's keys are deleted then.
+- Not switched by dnsm: Route 53 (it needs a key of the account's own in AWS KMS), rfc2136 (the server signs by its own setting, BIND's `dnssec-policy`), ClouDNS and Infoblox (not built).
 
 ## Secrets
 
