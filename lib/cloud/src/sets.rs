@@ -7,7 +7,7 @@
 use dnsm_core::model::{canon_value, rel_name, RType, Record};
 
 /// One record set, canonical.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Set {
     pub name: String,
     pub rtype: RType,
