@@ -89,9 +89,9 @@ The rule and the table: ao `docs/md/commands.md`, "The command groups".
 - Every command is **atomic**: one compiled command, one generated card in `specs/run/wf/atomic/`.
 - `list`, `show`, `plan`, `check` and `export` are reads: they change nothing at a provider.
 - `apply`, `add`, `remove`, `set ttl` change a provider: a dry run unless `--dry-run false`; four eyes for a production zone (`--changes-approval`); every change an audit line.
-- `import zone` writes one local file (the desired state); `--dry-run` prints it.
+- `import zone` writes one local file (the desired state, or with `--from kubernetes` the names of a cluster beside it); `--dry-run` prints it.
 - Every command takes `--output text | json | yaml` (default text).
-- Exit: 0 · 1 a check that does not match, a change that failed · 2 usage · 3 refused (the configuration, a file, the provider, four eyes, a conflict).
+- Exit: 0 · 1 a check that does not match, a change that failed, a list with a part missing · 2 usage · 3 refused (the configuration, a file, the provider, four eyes, a conflict).
 
 ## list zones
 
@@ -212,6 +212,35 @@ aoex dnsm check zone [--zone Z] [--file F] [--wait-for 0] [--nameservers H[:P],�
 - Every set of the desired-state file at every server; no provider is spoken to (no configuration needed).
 - The table: NAME, TYPE, EXPECTED, SERVERS MATCHING.
 
+## show signing
+
+```sh
+aoex dnsm show signing --zone Z [--provider P] [--output …]
+```
+
+- Whether the provider signs the zone, in its own word, and the DS records it names for the parent. Read only.
+
+## list steering, set weight
+
+```sh
+aoex dnsm list steering --zone Z [--name N] [--provider P] [--output …]
+aoex dnsm set weight --zone Z --name N --type T --set-id S --weight 0-255 [--provider P] [--dry-run false] [--changes-approval ID] [--output …]
+```
+
+- Route 53. `list steering`: every record set of a routing policy (weighted, failover, latency, geo, network, multi-value) with its place, weight, share, health check and answers.
+- `set weight` moves clients between the sets of a name; everything else of the set stays. `0` takes a set out; refused for the last one with a weight, because Route 53 answers with all of them when all are 0.
+- Four eyes: `--verb set-weight`; the digest holds for the weights of the whole name as they were. Policies and health checks are made and removed at Amazon.
+
+## set signing
+
+```sh
+aoex dnsm set signing --zone Z --enabled true|false [--parent-nameservers H[:P],…] [--provider P] [--dry-run false] [--changes-approval ID] [--output …]
+```
+
+- PowerDNS, Cloudflare, Google, Azure: the signing switched on or off at the provider; the others are refused with the reason.
+- Off is refused while the parent holds a DS record, and when the parent could not be asked.
+- Exit 0; 1 the provider refused; 3 refused.
+
 ## check dnssec
 
 ```sh
@@ -235,11 +264,12 @@ aoex dnsm check drift [--zone Z] [--notify true|false] [--output …]
 ## import zone
 
 ```sh
-aoex dnsm import zone --zone Z [--from provider|file] [--file F] [--provider P] [--dry-run] [--output …]
+aoex dnsm import zone --zone Z [--from provider|file|kubernetes] [--file F] [--provider P] [--cluster C] [--allow-empty] [--dry-run] [--output …]
 ```
 
 - `--from provider` (default): the provider's records; `--from file`: a BIND zone file (`--file`).
 - Writes `$AO_HOME/config/dnsm/zones/<zone>.yaml` (DNSM1016I): every set as it is, `prune: false`, `keep: [_acme-challenge*]`; the provider only where dnsm.yaml does not name it.
+- `--from kubernetes`: the names of a cluster's Ingresses, Routes, HTTPRoutes and load balancer Services into `zones/from-kubernetes/<zone>/<cluster>.yaml` beside the zone's file (DNSM1037I), again at every call; `--file -` reads standard input. The zone's own file wins (DNSM1038W); a name without an address waits (DNSM1039W); an answer without any object is refused without `--allow-empty true`.
 - A file there already: DNSM1017E. Types dnsm does not manage: counted, left out (DNSM1019W).
 
 ## export zone

@@ -33,7 +33,7 @@ use std::time::Duration;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use dnsm_core::model::{canon_value, rel_name, RType, Record, ZoneInfo};
-use dnsm_core::provider::Provider;
+use dnsm_core::provider::{Leaves, LeftOut, Provider};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use zeroize::Zeroizing;
@@ -229,12 +229,16 @@ pub fn body_of(zone: &str, view: &str, record: &Record) -> Result<Value, String>
     Ok(Value::Object(b))
 }
 
+/// The longest answer read (a large zone in one page).
+const BODY: u64 = 256 * 1024 * 1024;
+
 /// The provider of one configuration entry.
 pub struct Infoblox {
     base: String,
     view: String,
     auth: Zeroizing<String>,
     agent: ureq::Agent,
+    left: Leaves,
 }
 
 /// Every type the provider reads, in the order lists show them.
@@ -266,7 +270,7 @@ impl Infoblox {
         let pair = Zeroizing::new(format!("{}:{}", user.as_str(), password.as_str()));
         let auth = Zeroizing::new(format!("Basic {}", STANDARD.encode(pair.as_bytes())));
         let api = cfg.api.trim_end_matches('/');
-        Ok(Infoblox { base: format!("{api}/wapi/{}", cfg.wapi_version), view: cfg.view.clone(), auth, agent: agent(timeout_secs, &cfg.ca_file)? })
+        Ok(Infoblox { base: format!("{api}/wapi/{}", cfg.wapi_version), view: cfg.view.clone(), auth, agent: agent(timeout_secs, &cfg.ca_file)?, left: Leaves::default() })
     }
 
     /// One call; a failure names the call, the WAPI's words and their
@@ -291,7 +295,7 @@ impl Infoblox {
             }
         })?;
         let status = rsp.status().as_u16();
-        let text = rsp.body_mut().read_to_string().unwrap_or_default();
+        let text = rsp.body_mut().with_config().limit(BODY).read_to_string().map_err(|e| said(&format!("the answer ended early: {e}")))?;
         if !(200..300).contains(&status) {
             let words = match serde_json::from_str::<Value>(&text) {
                 Ok(v) if v.is_object() => {
@@ -335,12 +339,15 @@ impl Infoblox {
                 }
                 Value::Object(_) => {
                     out.extend(v["result"].as_array().into_iter().flatten().cloned());
+                    if !v["result"].is_array() {
+                        return Err(format!("infoblox {what}: an answer without a result"));
+                    }
                     match v["next_page_id"].as_str() {
                         Some(id) if !id.is_empty() => page = Some(id.to_string()),
                         _ => return Ok(out),
                     }
                 }
-                _ => return Ok(out),
+                _ => return Err(format!("infoblox {what}: an empty answer")),
             }
         }
         Err(format!("infoblox {what}: more than 1000 pages"))
@@ -365,20 +372,56 @@ impl Infoblox {
 
     fn records_of_type(&self, zone: &str, t: RType, zone_ttl: u32) -> Result<Vec<Record>, String> {
         let Some((object, fields)) = object_of(t) else { return Ok(Vec::new()) };
-        let path = format!("{object}?zone={}&view={}&_return_fields=name,ttl,use_ttl,{}", enc(zone), enc(&self.view), fields.join(","));
+        // a name server record has no switch to disable it
+        let disable = if t == RType::Ns { "" } else { ",disable" };
+        let path = format!("{object}?zone={}&view={}&_return_fields=name,ttl,use_ttl,{}{disable}", enc(zone), enc(&self.view), fields.join(","));
         let rows = match self.get_all(&format!("{object} of {zone}"), &path) {
             Ok(r) => r,
             // a WAPI version without the object (record:caa before 2.10): none of the type
             Err(e) if e.contains("nknown object type") => return Ok(Vec::new()),
             Err(e) => return Err(e),
         };
-        rows.iter().map(|r| record_of(zone, t, r, zone_ttl)).collect()
+        let mut out = Vec::new();
+        for r in &rows {
+            // the grid does not answer it: shown as a record, a check would pass on an address nobody gets
+            if r["disable"] == true {
+                self.left.push(zone, &field(r, "name"), t.word(), "it is disabled in the grid");
+                continue;
+            }
+            match record_of(zone, t, r, zone_ttl) {
+                Ok(rec) => out.push(rec),
+                Err(e) => self.left.push(zone, &field(r, "name"), t.word(), &e),
+            }
+        }
+        Ok(out)
+    }
+
+    /// THE HOST RECORDS of the zone: each holds a name with its addresses, beside the A and AAAA records. dnsm does not
+    /// change them; not said, the same address would be added a second time.
+    fn host_records(&self, zone: &str) -> Result<(), String> {
+        let path = format!("record:host?zone={}&view={}&_return_fields=name,configure_for_dns,ipv4addrs,ipv6addrs", enc(zone), enc(&self.view));
+        let rows = match self.get_all(&format!("record:host of {zone}"), &path) {
+            Err(e) if e.contains("nknown object type") => return Ok(()),
+            r => r?,
+        };
+        for r in rows.iter().filter(|r| r["configure_for_dns"] != false) {
+            for (k, t) in [("ipv4addrs", RType::A), ("ipv6addrs", RType::Aaaa)] {
+                if r[k].as_array().is_some_and(|a| !a.is_empty()) {
+                    self.left.push(zone, &field(r, "name"), t.word(), "it is in a host record of the grid");
+                }
+            }
+        }
+        Ok(())
     }
 }
 
 impl Provider for Infoblox {
     fn kind(&self) -> &'static str {
         "infoblox"
+    }
+
+    fn no_signing(&self) -> String {
+        "infoblox: the signing of a zone is not built (the WAPI function dnssec_operation of zone_auth)".into()
     }
 
     fn list_zones(&self) -> Result<Vec<ZoneInfo>, String> {
@@ -395,13 +438,19 @@ impl Provider for Infoblox {
 
     fn list_records(&self, zone: &str) -> Result<Vec<Record>, String> {
         let zone_ttl = self.zone_ttl(zone)?;
+        self.left.begin();
         let mut out = Vec::new();
         for t in types() {
             out.extend(self.records_of_type(zone, t, zone_ttl)?);
         }
+        self.host_records(zone)?;
         out.sort();
         out.dedup_by(|a, b| a.key() == b.key());
         Ok(out)
+    }
+
+    fn left_out(&self) -> Vec<LeftOut> {
+        self.left.all()
     }
 
     fn add(&self, zone: &str, record: &Record) -> Result<Option<String>, String> {

@@ -27,7 +27,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use dnsm_core::model::{RType, Record, ZoneInfo};
-use dnsm_core::provider::Provider;
+use dnsm_core::provider::{Leaves, LeftOut, Provider, Steer};
 use fndn_prim::sigv4::{canonical_query, sign_headers, uri_encode_path, AmzDate, Credentials, Params, Payload};
 use serde::{Deserialize, Serialize};
 
@@ -141,6 +141,7 @@ pub struct Route53 {
     zone_ids: Mutex<HashMap<String, String>>,
     /// The last change this process made per zone (for zone_updated).
     changes: Mutex<HashMap<String, String>>,
+    left: Leaves,
 }
 
 impl Drop for Route53 {
@@ -180,6 +181,7 @@ impl Route53 {
             hosted_zone_id: cfg.hosted_zone_id.as_deref().map(zone_id_form).transpose()?,
             zone_ids: Mutex::default(),
             changes: Mutex::default(),
+            left: Leaves::default(),
         })
     }
 
@@ -271,6 +273,53 @@ impl Route53 {
         Ok(out)
     }
 
+    /// The change of a set as one batch, made whole or not at all: the set goes exactly as it was read (another TTL or
+    /// value: Route 53 refuses) and comes new (something there already, an alias too: Route 53 refuses).
+    fn batch(old: Option<&Set>, new: Option<&Set>, zone: &str) -> String {
+        let change = |action: &str, s: &Set, values: &str| {
+            format!(
+                "<Change><Action>{action}</Action><ResourceRecordSet><Name>{}</Name><Type>{}</Type><TTL>{}</TTL><ResourceRecords>{values}</ResourceRecords></ResourceRecordSet></Change>",
+                xml::escape(&fqdn_dot(zone, &s.name)),
+                s.rtype.word(),
+                s.ttl
+            )
+        };
+        let of = |s: &Set| s.values.iter().map(|v| record_xml(&to_presentation(s.rtype, v))).collect::<String>();
+        let changes: String = old.map(|o| change("DELETE", o, &o.seen)).into_iter().chain(new.map(|n| change("CREATE", n, &of(n)))).collect();
+        format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ChangeResourceRecordSetsRequest xmlns=\"{NS}\"><ChangeBatch><Comment>aoex dnsm</Comment><Changes>{changes}</Changes></ChangeBatch></ChangeResourceRecordSetsRequest>")
+    }
+
+    /// Every record set of a routing policy, with Route 53's own element.
+    fn steered(&self, zone: &str, id: &str) -> Result<Vec<(Steer, El)>, String> {
+        let path = format!("{V}/hostedzone/{id}/rrset");
+        let mut out = Vec::new();
+        let mut next: Option<(String, String, String)> = None;
+        for _ in 0..10_000 {
+            let mut q: Vec<(&str, &str)> = vec![("maxitems", "300")];
+            if let Some((n, t, i)) = &next {
+                q.extend([("name", n.as_str()), ("type", t.as_str())]);
+                if !i.is_empty() {
+                    q.push(("identifier", i.as_str()));
+                }
+            }
+            let d = self.call("ListResourceRecordSets", "GET", &path, &q, &[])?;
+            for s in d.child("ResourceRecordSets").into_iter().flat_map(|r| r.all("ResourceRecordSet")) {
+                if s.child("SetIdentifier").is_some() {
+                    out.push((steer_of(zone, s), s.clone()));
+                }
+            }
+            if d.text_of("IsTruncated") != "true" {
+                return Ok(out);
+            }
+            let then = (d.text_of("NextRecordName"), d.text_of("NextRecordType"), d.text_of("NextRecordIdentifier"));
+            if then.0.is_empty() || next.as_ref() == Some(&then) {
+                return Err("route53 ListResourceRecordSets: the list says there is more and not where: it is not whole".into());
+            }
+            next = Some(then);
+        }
+        Err("route53 ListResourceRecordSets: the list does not end".into())
+    }
+
     /// The simple record sets of a zone dnsm manages, from (`name`, `type`)
     /// on; at most `max` (0: all).
     fn sets_from(&self, zone: &str, id: &str, start: Option<(&str, RType)>, max: usize) -> Result<Vec<Set>, String> {
@@ -288,20 +337,23 @@ impl Route53 {
             }
             let d = self.call("ListResourceRecordSets", "GET", &path, &q, &[])?;
             for s in d.child("ResourceRecordSets").into_iter().flat_map(|r| r.all("ResourceRecordSet")) {
-                if s.child("SetIdentifier").is_some() || s.child("AliasTarget").is_some() {
-                    continue;
-                }
                 let Ok(t) = RType::parse(&s.text_of("Type")) else { continue };
                 if !crate::TYPES.contains(&t) {
                     continue;
                 }
-                let name = name_of(zone, &s.text_of("Name")).map_err(|e| format!("route53 ListResourceRecordSets: {e}"))?;
-                let ttl = s.text_of("TTL").parse::<u32>().map_err(|_| format!("route53 ListResourceRecordSets: {name} {t}: a TTL that is no number"))?;
-                let mut values = Vec::new();
-                for v in s.child("ResourceRecords").into_iter().flat_map(|r| r.all("ResourceRecord")) {
-                    values.push(from_presentation(zone, t, &v.text_of("Value")).map_err(|e| format!("route53 ListResourceRecordSets: {name} {t}: {e}"))?);
+                let raw = unescaped(&s.text_of("Name"));
+                if s.child("AliasTarget").is_some() {
+                    self.left.push(zone, &raw, t.word(), "an alias");
+                    continue;
                 }
-                out.push(Set { name, rtype: t, ttl, values });
+                if s.child("SetIdentifier").is_some() {
+                    self.left.push(zone, &raw, t.word(), "a routing policy");
+                    continue;
+                }
+                match set_of(zone, t, s) {
+                    Ok(set) => out.push(set),
+                    Err(e) => self.left.push(zone, &raw, t.word(), &e),
+                }
             }
             if max > 0 || d.text_of("IsTruncated") != "true" {
                 break;
@@ -310,33 +362,84 @@ impl Route53 {
         }
         Ok(out)
     }
+}
 
-    /// The change batch of one change.
-    fn batch(action: &str, s: &Set, zone: &str) -> String {
-        let values: String = s.values.iter().map(|v| format!("<ResourceRecord><Value>{}</Value></ResourceRecord>", xml::escape(&to_presentation(s.rtype, v)))).collect();
-        format!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ChangeResourceRecordSetsRequest xmlns=\"{NS}\"><ChangeBatch><Comment>aoex dnsm</Comment><Changes><Change><Action>{action}</Action><ResourceRecordSet><Name>{}</Name><Type>{}</Type><TTL>{}</TTL><ResourceRecords>{values}</ResourceRecords></ResourceRecordSet></Change></Changes></ChangeBatch></ChangeResourceRecordSetsRequest>",
-            xml::escape(&fqdn_dot(zone, &s.name)),
-            s.rtype.word(),
-            s.ttl
-        )
+fn record_xml(value: &str) -> String {
+    format!("<ResourceRecord><Value>{}</Value></ResourceRecord>", xml::escape(value))
+}
+
+/// One record set of a routing policy.
+fn steer_of(zone: &str, s: &El) -> Steer {
+    let raw = unescaped(&s.text_of("Name")).to_ascii_lowercase();
+    let raw = raw.trim_end_matches('.');
+    let geo = |e: &El| e.kids.iter().map(|k| k.text.clone()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ");
+    let (policy, place) = if s.child("Weight").is_some() {
+        ("weighted", String::new())
+    } else if s.child("Failover").is_some() {
+        ("failover", s.text_of("Failover"))
+    } else if s.child("Region").is_some() {
+        ("latency", s.text_of("Region"))
+    } else if let Some(g) = s.child("GeoLocation") {
+        ("geo", geo(g))
+    } else if let Some(g) = s.child("GeoProximityLocation") {
+        ("geo-proximity", geo(g))
+    } else if let Some(g) = s.child("CidrRoutingConfig") {
+        ("network", geo(g))
+    } else if s.child("MultiValueAnswer").is_some() {
+        ("multi-value", String::new())
+    } else {
+        ("another", String::new())
+    };
+    let answers = match s.child("AliasTarget") {
+        Some(a) => vec![format!("alias {}", a.text_of("DNSName").trim_end_matches('.'))],
+        None => s.child("ResourceRecords").into_iter().flat_map(|r| r.all("ResourceRecord")).map(|v| v.text_of("Value")).collect(),
+    };
+    Steer {
+        name: if raw == zone { "@".into() } else { raw.strip_suffix(&format!(".{zone}")).unwrap_or(raw).to_string() },
+        rtype: s.text_of("Type"),
+        id: s.text_of("SetIdentifier"),
+        policy: policy.into(),
+        place,
+        weight: s.text_of("Weight").parse().ok(),
+        health_check: s.text_of("HealthCheckId"),
+        answers,
     }
+}
+
+/// `\\052` = `*` in a name of Route 53, for a person.
+fn unescaped(n: &str) -> String {
+    n.replace("\\052", "*")
+}
+
+/// The canonical set of one simple record set.
+fn set_of(zone: &str, t: RType, s: &El) -> Result<Set, String> {
+    let name = name_of(zone, &s.text_of("Name"))?;
+    let ttl = s.text_of("TTL").parse::<u32>().map_err(|_| "a TTL that is no number".to_string())?;
+    let (mut values, mut seen) = (Vec::new(), String::new());
+    for v in s.child("ResourceRecords").into_iter().flat_map(|r| r.all("ResourceRecord")) {
+        let v = v.text_of("Value");
+        values.push(from_presentation(zone, t, &v)?);
+        seen.push_str(&record_xml(&v));
+    }
+    Ok(Set { name, rtype: t, ttl, values, seen })
 }
 
 impl SetStore for Route53 {
     fn get_set(&self, zone: &str, name: &str, t: RType) -> Result<Option<Set>, String> {
         let id = self.zone_id(zone)?;
         let n = fqdn_dot(zone, name);
-        Ok(self.sets_from(zone, &id, Some((&n, t)), 10)?.into_iter().find(|s| s.name == name && s.rtype == t))
+        self.left.begin();
+        let found = self.sets_from(zone, &id, Some((&n, t)), 10)?.into_iter().find(|s| s.name == name && s.rtype == t);
+        crate::not_left(&self.left, "route53", name, t)?;
+        Ok(found)
     }
 
     fn put_set(&self, zone: &str, old: Option<&Set>, new: Option<&Set>) -> Result<(), String> {
         let id = self.zone_id(zone)?;
-        let body = match (old, new) {
-            (_, Some(n)) => Route53::batch("UPSERT", n, zone),
-            (Some(o), None) => Route53::batch("DELETE", o, zone),
-            (None, None) => return Ok(()),
-        };
+        if old.is_none() && new.is_none() {
+            return Ok(());
+        }
+        let body = Route53::batch(old, new, zone);
         let d = self.call("ChangeResourceRecordSets", "POST", &format!("{V}/hostedzone/{id}/rrset/"), &[], body.as_bytes())?;
         let change = d.find("ChangeInfo").map(|c| c.text_of("Id")).unwrap_or_default();
         let change = change.trim_start_matches("/change/").to_string();
@@ -350,6 +453,41 @@ impl SetStore for Route53 {
 impl Provider for Route53 {
     fn kind(&self) -> &'static str {
         "route53"
+    }
+
+    fn steering(&self, zone: &str) -> Result<Vec<Steer>, String> {
+        let id = self.zone_id(zone)?;
+        Ok(self.steered(zone, &id)?.into_iter().map(|(s, _)| s).collect())
+    }
+
+    /// The set goes exactly as it is and comes with the new weight, in one batch: when somebody changed it meanwhile,
+    /// Route 53 refuses both.
+    fn set_weight(&self, zone: &str, of: &Steer, weight: u32) -> Result<(), String> {
+        if weight > 255 {
+            return Err(format!("route53: a weight is 0 to 255, not {weight}"));
+        }
+        let id = self.zone_id(zone)?;
+        let (_, old) = self.steered(zone, &id)?.into_iter().find(|(s, _)| s == of).ok_or_else(|| format!("route53: the set {} of {} {} is another one now: read it again", of.id, of.name, of.rtype))?;
+        let mut new = old.clone();
+        match new.kids.iter_mut().find(|k| k.name == "Weight") {
+            Some(w) => w.text = weight.to_string(),
+            None => return Err(format!("route53: the set {} of {} {} has no weight ({})", of.id, of.name, of.rtype, of.policy)),
+        }
+        let body = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ChangeResourceRecordSetsRequest xmlns=\"{NS}\"><ChangeBatch><Comment>aoex dnsm</Comment><Changes><Change><Action>DELETE</Action>{}</Change><Change><Action>CREATE</Action>{}</Change></Changes></ChangeBatch></ChangeResourceRecordSetsRequest>",
+            old.write(),
+            new.write()
+        );
+        let d = self.call("ChangeResourceRecordSets", "POST", &format!("{V}/hostedzone/{id}/rrset/"), &[], body.as_bytes())?;
+        let change = d.find("ChangeInfo").map(|c| c.text_of("Id")).unwrap_or_default().trim_start_matches("/change/").to_string();
+        if !change.is_empty() {
+            self.changes.lock().unwrap_or_else(|e| e.into_inner()).insert(zone.to_string(), change);
+        }
+        Ok(())
+    }
+
+    fn no_signing(&self) -> String {
+        "route53: signing needs a key of the account's own in AWS KMS, dnsm makes none: create the key-signing key and enable the signing at Amazon, then check dnssec".into()
     }
 
     fn list_zones(&self) -> Result<Vec<ZoneInfo>, String> {
@@ -366,7 +504,12 @@ impl Provider for Route53 {
 
     fn list_records(&self, zone: &str) -> Result<Vec<Record>, String> {
         let id = self.zone_id(zone)?;
+        self.left.begin();
         Ok(sets::records_of(self.sets_from(zone, &id, None, 0)?))
+    }
+
+    fn left_out(&self) -> Vec<LeftOut> {
+        self.left.all()
     }
 
     fn add(&self, zone: &str, record: &Record) -> Result<Option<String>, String> {

@@ -9,6 +9,7 @@ pub mod check;
 pub mod config;
 pub mod desired;
 pub mod dnssec;
+pub mod kube;
 pub mod model;
 pub mod plan;
 pub mod provider;

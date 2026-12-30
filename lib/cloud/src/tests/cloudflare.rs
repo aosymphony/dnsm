@@ -197,3 +197,20 @@ fn a_pinned_zone_is_checked_and_the_entry_holds_a_reference_only() {
         assert!(!r.unwrap_err().contains("hunter2"), "{what}: the refusal repeats the value");
     }
 }
+
+// tests: set signing, show signing
+#[test]
+fn the_signing_of_a_zone_is_read_and_switched() {
+    let dir = tempfile::tempdir().unwrap();
+    let ds = "example.net. 3600 IN DS 16953 13 2 248D";
+    let (url, seen) = api(ok(&[&the_zone(), &result(&format!(r#"{{"status":"pending","ds":"{ds}"}}"#)), &result(r#"{"status":"active"}"#), &result(r#"{"status":"disabled","ds":null}"#), &result("{}")]));
+    let p = provider(dir.path(), &url, "");
+    let s = p.signing("example.net").unwrap();
+    assert!(s.enabled, "pending is signed already: the parent's DS is waited for");
+    assert_eq!(s.ds, [ds]);
+    p.set_signing("example.net", true).unwrap();
+    assert!(!p.signing("example.net").unwrap().enabled);
+    assert!(p.signing("example.net").is_err(), "an answer without a status is not 'not signed'");
+    let s = seen.lock().unwrap();
+    assert!(s[2].line.starts_with(&format!("PATCH /zones/{ZID}/dnssec ")) && s[2].body.contains("active"), "{s:?}");
+}

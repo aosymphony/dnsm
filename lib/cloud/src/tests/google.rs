@@ -217,3 +217,20 @@ fn ok_one(b: &str) -> Vec<(u16, String)> {
 fn with_token_pinned(dir: &std::path::Path, url: &str) -> Google {
     provider(dir, url, &format!("access_token_ref: '{}'", secret(dir, "at2", TOKEN)), "managed_zone: example-net\n")
 }
+
+// tests: set signing, show signing
+#[test]
+fn the_signing_of_a_managed_zone_is_read_and_switched() {
+    let d = tempfile::tempdir().unwrap();
+    let one = |state: &str| format!(r#"{{"name":"example-net","dnsName":"example.net.","dnssecConfig":{{"state":"{state}"}}}}"#);
+    let (url, seen) = api(ok(&[ZONE, r#"{"name":"example-net","dnsName":"example.net."}"#, r#"{"status":"pending"}"#, &one("on"), r#"{"status":"pending"}"#]));
+    let p = with_token(d.path(), &url);
+    assert!(!p.signing("example.net").unwrap().enabled, "a zone never signed has no setting");
+    p.set_signing("example.net", true).unwrap();
+    assert!(p.signing("example.net").unwrap().enabled);
+    p.set_signing("example.net", false).unwrap();
+    let s = seen.lock().unwrap();
+    assert!(s[2].line.starts_with("PATCH ") && s[2].line.contains("/managedZones/example-net "), "{}", s[2].line);
+    assert_eq!(serde_json::from_str::<Value>(&s[2].body).unwrap(), json!({"dnssecConfig": {"state": "on"}}));
+    assert_eq!(serde_json::from_str::<Value>(&s[4].body).unwrap(), json!({"dnssecConfig": {"state": "off"}}));
+}

@@ -20,7 +20,7 @@
 //! seconds and says nothing about it: `zone_updated` cannot say.
 
 use dnsm_core::model::{canon_value, rel_name, RType, Record, ZoneInfo};
-use dnsm_core::provider::Provider;
+use dnsm_core::provider::{Leaves, LeftOut, Provider, Signing};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::Mutex;
@@ -41,6 +41,8 @@ fn default_retries() -> u32 {
 
 /// The api-version spoken.
 pub const API_VERSION: &str = "2018-05-01";
+/// The first version of the API with the signing of a zone (`dnssecConfigs`).
+pub const DNSSEC_API_VERSION: &str = "2023-07-01-preview";
 /// The scope asked for (Azure Resource Manager).
 pub const SCOPE: &str = "https://management.azure.com/.default";
 
@@ -128,6 +130,7 @@ pub struct Azure {
     client_id: Zeroizing<String>,
     client_secret: Zeroizing<String>,
     token: Mutex<Option<Zeroizing<String>>>,
+    left: Leaves,
 }
 
 /// The JSON field of a type's records.
@@ -150,6 +153,11 @@ fn num(v: &Value) -> String {
     v.as_u64().map(|n| n.to_string()).or_else(|| v.as_str().map(String::from)).unwrap_or_default()
 }
 
+/// A set that follows an Azure resource.
+fn is_alias(rs: &Value) -> bool {
+    rs["properties"]["targetResource"]["id"].as_str().is_some_and(|s| !s.is_empty())
+}
+
 /// The canonical set of one of Azure's record sets; `Ok(None)` for one dnsm
 /// does not manage (SOA, an alias set, a type it does not know).
 pub fn set_of(zone: &str, rs: &Value) -> Result<Option<Set>, String> {
@@ -160,7 +168,7 @@ pub fn set_of(zone: &str, rs: &Value) -> Result<Option<Set>, String> {
     }
     let Some(f) = field(t) else { return Ok(None) };
     let p = &rs["properties"];
-    if p["targetResource"]["id"].as_str().is_some_and(|s| !s.is_empty()) {
+    if is_alias(rs) {
         return Ok(None);
     }
     let rname = rs["name"].as_str().unwrap_or("@");
@@ -190,7 +198,7 @@ pub fn set_of(zone: &str, rs: &Value) -> Result<Option<Set>, String> {
     for v in raw {
         values.push(canon_value(zone, t, &v).map_err(say)?);
     }
-    Ok(Some(Set { name, rtype: t, ttl, values }))
+    Ok(Some(Set { name, rtype: t, ttl, values, seen: rs["etag"].as_str().unwrap_or_default().to_string() }))
 }
 
 /// The `properties` of a set as Azure takes them.
@@ -261,6 +269,7 @@ impl Azure {
             client_id,
             client_secret,
             token: Mutex::new(None),
+            left: Leaves::default(),
         })
     }
 
@@ -292,9 +301,17 @@ impl Azure {
     /// One call; the answer whatever its status (the caller says what a
     /// refusal is), a transport failure as an error.
     fn send(&self, what: &str, method: &'static str, url: &str, body: Option<&Value>) -> Result<Reply, String> {
+        self.send_if(what, method, url, body, None)
+    }
+
+    /// [`Azure::send`] under a condition (`If-Match`, `If-None-Match`): 412 when it does not hold.
+    fn send_if(&self, what: &str, method: &'static str, url: &str, body: Option<&Value>, only: Option<(&str, &str)>) -> Result<Reply, String> {
         let t = self.bearer()?;
         let make = || -> Result<Req, String> {
-            let r = Req::new(method, url.to_string()).header("authorization", &format!("Bearer {}", t.as_str()));
+            let mut r = Req::new(method, url.to_string()).header("authorization", &format!("Bearer {}", t.as_str()));
+            if let Some((k, v)) = only {
+                r = r.header(k, v);
+            }
             Ok(match body {
                 Some(b) => r.json(b),
                 None => r,
@@ -338,6 +355,11 @@ impl Azure {
         Ok(out)
     }
 
+    /// The zone's one DNSSEC configuration (there = signed).
+    fn dnssec_url(&self, zone: &str) -> String {
+        format!("{}/{}/dnssecConfigs/default?api-version={DNSSEC_API_VERSION}", self.zones_url, enc(zone))
+    }
+
     fn set_url(&self, zone: &str, name: &str, t: RType) -> String {
         format!("{}/{}/{}/{}?api-version={API_VERSION}", self.zones_url, enc(zone), t.word(), enc(name))
     }
@@ -352,14 +374,29 @@ impl SetStore for Azure {
         if !rep.ok() {
             return Err(self.refusal("recordset", &rep));
         }
-        set_of(zone, &rep.json()).map_err(|e| format!("azure {e}"))
+        let rs = rep.json();
+        if is_alias(&rs) {
+            return Err(format!("azure recordset {name} {t}: an alias, dnsm does not change it"));
+        }
+        set_of(zone, &rs).map_err(|e| format!("azure {e}"))?.map(Some).ok_or_else(|| format!("azure recordset {name} {t}: an answer that is no record set"))
     }
 
     fn put_set(&self, zone: &str, old: Option<&Set>, new: Option<&Set>) -> Result<(), String> {
-        match (old, new) {
-            (_, Some(n)) => self.call("put recordset", "PUT", &self.set_url(zone, &n.name, n.rtype), Some(&json!({"properties": properties_of(n)}))).map(|_| ()),
-            (Some(o), None) => self.call("delete recordset", "DELETE", &self.set_url(zone, &o.name, o.rtype), None).map(|_| ()),
-            (None, None) => Ok(()),
+        // the etag of the set as read: somebody's change since then is a 412, not overwritten
+        let only = match old {
+            Some(o) if !o.seen.is_empty() => Some(("if-match", o.seen.as_str())),
+            Some(_) => None,
+            None => Some(("if-none-match", "*")),
+        };
+        let (what, rep) = match (old, new) {
+            (_, Some(n)) => ("put recordset", self.send_if("put recordset", "PUT", &self.set_url(zone, &n.name, n.rtype), Some(&json!({"properties": properties_of(n)})), only)?),
+            (Some(o), None) => ("delete recordset", self.send_if("delete recordset", "DELETE", &self.set_url(zone, &o.name, o.rtype), None, only)?),
+            (None, None) => return Ok(()),
+        };
+        if rep.ok() {
+            Ok(())
+        } else {
+            Err(self.refusal(what, &rep))
         }
     }
 }
@@ -385,12 +422,21 @@ impl Provider for Azure {
 
     fn list_records(&self, zone: &str) -> Result<Vec<Record>, String> {
         let mut sets = Vec::new();
+        self.left.begin();
         for rs in self.pages("recordsets", &format!("{}/{}/recordsets?api-version={API_VERSION}&%24top=100", self.zones_url, enc(zone)))? {
-            if let Some(s) = set_of(zone, &rs).map_err(|e| format!("azure {e}"))? {
-                sets.push(s);
+            let ty = rs["type"].as_str().unwrap_or("").rsplit('/').next().unwrap_or("");
+            match set_of(zone, &rs) {
+                Ok(Some(s)) => sets.push(s),
+                Ok(None) if is_alias(&rs) => self.left.push(zone, rs["name"].as_str().unwrap_or("@"), ty, "an alias"),
+                Ok(None) => {}
+                Err(e) => self.left.push(zone, rs["name"].as_str().unwrap_or("@"), ty, &e),
             }
         }
         Ok(sets::records_of(sets))
+    }
+
+    fn left_out(&self) -> Vec<LeftOut> {
+        self.left.all()
     }
 
     fn add(&self, zone: &str, record: &Record) -> Result<Option<String>, String> {
@@ -401,6 +447,35 @@ impl Provider for Azure {
     fn remove(&self, zone: &str, record: &Record) -> Result<(), String> {
         crate::writes("azure", record.rtype)?;
         sets::remove(self, zone, record)
+    }
+
+    fn signing(&self, zone: &str) -> Result<Signing, String> {
+        let rep = self.send("dnssecConfigs", "GET", &self.dnssec_url(zone), None)?;
+        if rep.status == 404 && !rep.body.contains("ParentResourceNotFound") && !rep.body.contains("ResourceGroupNotFound") {
+            return Ok(Signing { enabled: false, state: "off".into(), ds: Vec::new() });
+        }
+        if !rep.ok() {
+            return Err(self.refusal("dnssecConfigs", &rep));
+        }
+        let v = rep.json();
+        let state = v["properties"]["provisioningState"].as_str().unwrap_or("Succeeded").to_string();
+        let mut ds = Vec::new();
+        for k in v["properties"]["signingKeys"].as_array().into_iter().flatten() {
+            for d in k["delegationSignerInfo"].as_array().into_iter().flatten() {
+                ds.extend(d["record"].as_str().filter(|r| !r.is_empty()).map(String::from));
+            }
+        }
+        ds.sort();
+        Ok(Signing { enabled: !matches!(state.as_str(), "Failed" | "Canceled" | "Deleting"), state, ds })
+    }
+
+    fn set_signing(&self, zone: &str, on: bool) -> Result<(), String> {
+        let url = self.dnssec_url(zone);
+        if on {
+            self.call("put dnssecConfigs", "PUT", &url, Some(&json!({}))).map(|_| ())
+        } else {
+            self.call("delete dnssecConfigs", "DELETE", &url, None).map(|_| ())
+        }
     }
 
     fn set_ttl(&self, zone: &str, record: &Record, ttl: u32) -> Result<(), String> {

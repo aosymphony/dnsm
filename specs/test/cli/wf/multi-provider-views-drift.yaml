@@ -60,6 +60,9 @@ tasks:
     aoex dnsm plan zone --zone lab.example.net 2> "${WORK}/again.err" > /dev/null; grep -q '^DNSM1034I plan lab.example.net: 3 target(s), 0 change(s) in all — digest -$' "${WORK}/again.err";
     rc=0; aoex dnsm create record --zone lab.example.net --name x --type A --value 192.0.2.1 --dry-run false 2> "${WORK}/one.err" || rc=$?; test "$rc" -eq 3; grep -q 'is held by 3 providers (a, b, c)' "${WORK}/one.err";
     aoex dnsm list audit --zone lab.example.net --output json > "${WORK}/audit.json" 2> /dev/null;
+    D="${AO_HOME}/config/dnsm"; cp "$D/dnsm.yaml" "${WORK}/dnsm.yaml.kept"; sed -i 's/, mirrors: .*view: external.*$/ }/' "$D/dnsm.yaml";
+    rc=0; aoex dnsm plan zone --zone lab.example.net > "${WORK}/noview.out" 2>&1 || rc=$?; cat "${WORK}/noview.out"; test "$rc" -eq 3; grep -q 'no provider serves it' "${WORK}/noview.out"; if grep -q '10.0.0.7' "${WORK}/noview.out"; then exit 1; fi;
+    cp "${WORK}/dnsm.yaml.kept" "$D/dnsm.yaml";
     python3 -c 'import json,sys; e=json.load(open(sys.argv[1]))["entries"]; assert sorted(x["provider"] for x in e) == ["a", "a", "b", "b", "c", "c"], e' "${WORK}/audit.json"
 - name: drift-at-the-mirror-told-and-resolved
   depends_on: [plan-and-apply-every-target]

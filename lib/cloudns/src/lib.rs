@@ -34,7 +34,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use dnsm_core::model::{canon_value, rel_name, RType, Record, ZoneInfo};
-use dnsm_core::provider::Provider;
+use dnsm_core::provider::{Leaves, LeftOut, Provider};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use zeroize::Zeroizing;
@@ -143,6 +143,7 @@ fn agent(timeout_secs: u64) -> Result<ureq::Agent, String> {
 
 /// The provider of one configuration entry.
 pub struct Cloudns {
+    left: Leaves,
     api: String,
     /// `auth-id`, `sub-auth-id` or `sub-auth-user`.
     id_param: &'static str,
@@ -294,6 +295,7 @@ impl Cloudns {
             id,
             password,
             agent: agent(timeout_secs)?,
+            left: Leaves::default(),
             min_interval: Duration::from_millis(cfg.min_interval_ms),
             retries: cfg.retries,
             retry_pause: Duration::from_secs(2),
@@ -378,6 +380,10 @@ impl Provider for Cloudns {
         "cloudns"
     }
 
+    fn no_signing(&self) -> String {
+        "cloudns: the signing of a zone is not built (activate-dnssec of the HTTP API)".into()
+    }
+
     fn list_zones(&self) -> Result<Vec<ZoneInfo>, String> {
         let mut out = Vec::new();
         for page in 1..=100 {
@@ -403,13 +409,19 @@ impl Provider for Cloudns {
     fn list_records(&self, zone: &str) -> Result<Vec<Record>, String> {
         let v = self.call("dns/records", &[("domain-name", zone)])?;
         let mut out = Vec::new();
+        self.left.begin();
         for (id, r) in v.as_object().into_iter().flatten() {
-            if let Some(rec) = record_of(zone, id, r)? {
-                out.push(rec);
+            match record_of(zone, id, r) {
+                Ok(rec) => out.extend(rec),
+                Err(e) => self.left.push(zone, &field(r, "host"), &field(r, "type"), &e),
             }
         }
         out.sort();
         Ok(out)
+    }
+
+    fn left_out(&self) -> Vec<LeftOut> {
+        self.left.all()
     }
 
     fn add(&self, zone: &str, record: &Record) -> Result<Option<String>, String> {

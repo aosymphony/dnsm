@@ -209,6 +209,12 @@ impl ZoneCtx {
     pub fn multi(&self) -> bool {
         self.targets.len() > 1
     }
+
+    /// THE DESIRED STATE OF THE ZONE'S OWN PROVIDER: the common records and those of its view. A record of another
+    /// view is never compared with it, sent to it or asked of its name servers.
+    pub fn own(&self) -> Option<Desired> {
+        self.desired.as_ref().map(|d| d.for_view(self.targets.first().map(|t| t.view.as_str()).unwrap_or(DEFAULT_VIEW)))
+    }
 }
 
 /// RESOLVES a zone: from `file` (a desired-state file given), else the
@@ -263,6 +269,10 @@ pub fn zone_ctx(cfg: &Config, paths: &Paths, zone: Option<&str>, file: Option<&P
     if let Some(e) = entry {
         targets.extend(e.mirrors.iter().map(|m| Target { provider: m.clone(), view: primary_view.clone(), role: "mirror" }));
         targets.extend(e.views.iter().map(|(v, p)| Target { provider: p.clone(), view: v.clone(), role: "view" }));
+    }
+    // a view no provider serves: its records would be nowhere, and nobody would know
+    if let Some(v) = desired.iter().flat_map(|d| d.views()).find(|v| !targets.iter().any(|t| &t.view == v)) {
+        return Err(format!("zone {zone}: records of the view {v}, and no provider serves it — name one in dnsm.yaml (views: {{ {v}: <provider> }}, or view: {v} for the primary)"));
     }
     if !provider_flag.is_empty() {
         // --provider: that one target, serving its view
@@ -343,5 +353,23 @@ mod tests {
         ] {
             assert!(serde_yaml::from_str::<Config>(&bad).map_err(|e| e.to_string()).and_then(|c| c.check()).is_err(), "{what}");
         }
+    }
+
+    // tests: plan zone
+    // tests: check record
+    #[test]
+    fn a_zone_with_one_provider_holds_its_own_view_only() {
+        let c: Config = serde_yaml::from_str(&CFG.replace("aomation.net: { provider: cloudns }", "aomation.net: { provider: cloudns, view: external, views: { internal: lab } }")).unwrap();
+        let d = tempfile::tempdir().unwrap();
+        let p = Paths::new(d.path(), d.path(), "");
+        std::fs::create_dir_all(&p.zones).unwrap();
+        let file = "zone: aomation.net\nrecords:\n  - { name: www, type: A, value: 192.0.2.1 }\n  - { name: app, type: A, value: 198.51.100.7, view: external }\n  - { name: app, type: A, value: 10.0.0.7, view: internal }\n";
+        std::fs::write(p.zone_file("aomation.net"), file).unwrap();
+        let values = |z: ZoneCtx| z.own().unwrap().records.into_iter().map(|r| r.value).collect::<Vec<_>>();
+        assert_eq!(values(zone_ctx(&c, &p, Some("aomation.net"), None, "").unwrap()), ["198.51.100.7", "192.0.2.1"]);
+        assert_eq!(values(zone_ctx(&c, &p, Some("aomation.net"), None, "lab").unwrap()), ["10.0.0.7", "192.0.2.1"]);
+        // one provider, no views in dnsm.yaml: the file's views are served by nobody
+        let c: Config = serde_yaml::from_str(CFG).unwrap();
+        assert!(zone_ctx(&c, &p, Some("aomation.net"), None, "").unwrap_err().contains("no provider serves it"));
     }
 }

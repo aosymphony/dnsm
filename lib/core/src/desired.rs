@@ -82,6 +82,9 @@ pub struct DesiredFile {
     pub keep: Vec<String>,
     #[serde(default)]
     pub records: Vec<FileRecord>,
+    /// Records that shall be there no more: the plan removes exactly these values.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gone: Vec<FileRecord>,
 }
 
 /// The desired state, checked: canonical records, sorted, no duplicate.
@@ -96,6 +99,9 @@ pub struct Desired {
     /// The view of each record (aligned with `records`); none = every view.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub record_views: Vec<Option<String>>,
+    /// The values that shall go, of sets the file does not name.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub gone: Vec<Record>,
 }
 
 /// `*` matches any run of characters (none too); everything else itself.
@@ -123,8 +129,16 @@ pub fn glob(pattern: &str, name: &str) -> bool {
 }
 
 impl DesiredFile {
-    /// Reads a file (YAML).
+    /// Reads a file (YAML), and beside it the entries its clusters gave ([`crate::kube`]).
     pub fn read(path: &Path) -> Result<DesiredFile, String> {
+        let mut f = Self::read_alone(path)?;
+        let clusters = clusters(path, &f.zone)?;
+        crate::kube::beside(&mut f.records, &mut f.gone, clusters);
+        Ok(f)
+    }
+
+    /// The file alone, as it was written.
+    pub fn read_alone(path: &Path) -> Result<DesiredFile, String> {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
         serde_yaml::from_str(&text).map_err(|e| format!("{}: not a desired-state file of a zone — {e}", path.display()))
     }
@@ -135,6 +149,9 @@ impl DesiredFile {
         check_ttl(self.ttl).map_err(|e| format!("the zone's default {e}"))?;
         if let Some(p) = &self.provider {
             crate::config::check_name("provider", p)?;
+        }
+        if self.prune && self.records.is_empty() {
+            return Err("prune: true and no records — that would remove every record of the zone; name the records it keeps, or prune: false".into());
         }
         let mut seen = BTreeSet::new();
         let mut records: Vec<(Record, Option<String>)> = Vec::new();
@@ -174,7 +191,19 @@ impl DesiredFile {
                 return Err(format!("keep `{k}`: a name or a pattern with *"));
             }
         }
-        Ok(Desired { zone: self.zone.clone(), provider: self.provider.clone(), production: self.production, prune: self.prune, keep: self.keep.clone(), records, record_views })
+        let named: BTreeSet<(&str, RType)> = records.iter().map(|r| (r.name.as_str(), r.rtype)).collect();
+        let mut gone = Vec::new();
+        for (i, r) in self.gone.iter().enumerate() {
+            let at = |e: String| format!("gone[{i}] ({} {}): {e}", r.name, r.rtype);
+            let t = RType::parse(&r.rtype).map_err(at)?;
+            for v in r.value.iter().chain(r.values.iter().flatten()) {
+                let rec = Record::new(&self.zone, &r.name, t, v, r.ttl.unwrap_or(self.ttl)).map_err(at)?;
+                if !named.contains(&(rec.name.as_str(), rec.rtype)) {
+                    gone.push(rec);
+                }
+            }
+        }
+        Ok(Desired { zone: self.zone.clone(), provider: self.provider.clone(), production: self.production, prune: self.prune, keep: self.keep.clone(), records, record_views, gone })
     }
 
     /// The file of a zone's records as they are (`import zone`): one entry
@@ -195,13 +224,45 @@ impl DesiredFile {
                 FileRecord { name, rtype: t.word().into(), value, values, ttl: (rttl != ttl).then_some(rttl), note: None, view: None }
             })
             .collect();
-        DesiredFile { zone: zone.into(), provider: provider.map(String::from), production, ttl, prune: false, keep: default_keep(), records }
+        DesiredFile { zone: zone.into(), provider: provider.map(String::from), production, ttl, prune: false, keep: default_keep(), records, gone: Vec::new() }
     }
 
     /// The file as YAML.
     pub fn to_yaml(&self) -> String {
         serde_yaml::to_string(self).unwrap_or_default()
     }
+}
+
+/// Where the entries of the zone's clusters lie: `from-kubernetes/<zone>/` beside the zone's file.
+pub fn cluster_dir(file: &Path, zone: &str) -> std::path::PathBuf {
+    file.with_file_name("from-kubernetes").join(zone)
+}
+
+fn clusters(file: &Path, zone: &str) -> Result<Vec<crate::kube::ClusterFile>, String> {
+    check_zone(zone)?;
+    let dir = cluster_dir(file, zone);
+    let entries = match std::fs::read_dir(&dir) {
+        Ok(e) => e,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(format!("{}: {e}", dir.display())),
+    };
+    let mut paths = Vec::new();
+    for e in entries {
+        paths.push(e.map_err(|e| format!("{}: {e}", dir.display()))?.path());
+    }
+    paths.retain(|p| p.extension().is_some_and(|x| x == "yaml"));
+    paths.sort();
+    paths.iter().map(|p| cluster_file(p, zone)).collect()
+}
+
+/// One cluster's file; it must be this zone's.
+pub fn cluster_file(path: &Path, zone: &str) -> Result<crate::kube::ClusterFile, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let f: crate::kube::ClusterFile = serde_yaml::from_str(&text).map_err(|e| format!("{}: not the entries of a cluster — {e}", path.display()))?;
+    if f.zone != zone {
+        return Err(format!("{}: the entries of the zone {}, not of {zone}", path.display(), f.zone));
+    }
+    Ok(f)
 }
 
 fn most_common_ttl(records: &[Record]) -> Option<u32> {
@@ -362,5 +423,14 @@ mod tests {
         assert!(serde_yaml::from_str::<DesiredFile>(ok).unwrap().check().is_ok());
         let bad = "zone: example.net\nrecords:\n  - { name: www, type: CNAME, value: cdn.example.org, view: external }\n  - { name: www, type: A, value: 10.0.0.1 }\n";
         assert!(serde_yaml::from_str::<DesiredFile>(bad).unwrap().check().unwrap_err().starts_with("view external: www: a CNAME and other records"));
+    }
+
+    // tests: plan zone
+    #[test]
+    fn a_file_that_would_empty_the_zone_is_refused() {
+        let f = |y: &str| serde_yaml::from_str::<DesiredFile>(y).unwrap().check();
+        assert!(f("zone: example.net\nprune: true\n").unwrap_err().contains("every record"));
+        assert!(f("zone: example.net\nprune: true\nrecords: []\n").is_err());
+        assert!(f("zone: example.net\n").is_ok());
     }
 }

@@ -180,7 +180,7 @@ fn byte(s: &str) -> Result<u8, String> {
 }
 
 /// Hex digits to bytes.
-fn unhex(h: &str) -> Result<Vec<u8>, String> {
+pub fn unhex(h: &str) -> Result<Vec<u8>, String> {
     if !h.len().is_multiple_of(2) {
         return Err(format!("`{h}`: an odd count of hex digits"));
     }

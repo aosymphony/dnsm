@@ -44,6 +44,14 @@ pub fn writes(kind: &str, t: dnsm_core::model::RType) -> Result<(), String> {
     Err(format!("{kind}: {t} records are not written by this provider ({} only)", TYPES.iter().map(|t| t.word()).collect::<Vec<_>>().join(", ")))
 }
 
+/// Refuses a change of a set the provider holds in a form dnsm does not change.
+pub(crate) fn not_left(left: &dnsm_core::provider::Leaves, kind: &str, name: &str, t: dnsm_core::model::RType) -> Result<(), String> {
+    match left.all().into_iter().find(|l| l.name == name && l.rtype == t.word()) {
+        Some(l) => Err(format!("{kind}: {name} {t} is there as {}, dnsm does not change it", l.why)),
+        None => Ok(()),
+    }
+}
+
 pub mod azure;
 pub mod cloudflare;
 pub mod google;

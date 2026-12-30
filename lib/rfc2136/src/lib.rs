@@ -28,7 +28,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use dnsm_core::model::{canon_value, rel_name, RType, Record, ZoneInfo};
-use dnsm_core::provider::Provider;
+use dnsm_core::provider::{Leaves, LeftOut, Provider};
 use dnsm_core::wire::{self, Change, Rr, TsigAlg, TsigKey};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
@@ -108,6 +108,9 @@ fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
+/// Before the bytes of a record kept as read in its id.
+const RDATA: &str = "rdata:";
+
 /// The provider of one entry.
 pub struct Rfc2136 {
     server: String,
@@ -115,6 +118,7 @@ pub struct Rfc2136 {
     /// None: unsigned.
     key: Option<TsigKey>,
     timeout: Duration,
+    left: Leaves,
 }
 
 impl Rfc2136 {
@@ -123,7 +127,7 @@ impl Rfc2136 {
         cfg.validate()?;
         let transfer = if cfg.transfer_server.is_empty() { cfg.server.clone() } else { cfg.transfer_server.clone() };
         if cfg.unsigned {
-            return Ok(Rfc2136 { server: cfg.server.clone(), transfer, key: None, timeout: Duration::from_secs(timeout_secs) });
+            return Ok(Rfc2136 { server: cfg.server.clone(), transfer, key: None, timeout: Duration::from_secs(timeout_secs), left: Leaves::default() });
         }
         let text = dnsm_core::secret::read("rfc2136 secret_ref", &cfg.secret_ref, "a TSIG key")?;
         let secret = Zeroizing::new(STANDARD.decode(text.trim()).map_err(|_| format!("rfc2136 secret_ref {}: not base64 (the secret as tsig-keygen writes it)", cfg.secret_ref))?);
@@ -131,7 +135,7 @@ impl Rfc2136 {
             return Err(format!("rfc2136 secret_ref {}: an empty key", cfg.secret_ref));
         }
         let alg = TsigAlg::parse(&cfg.algorithm)?;
-        Ok(Rfc2136 { server: cfg.server.clone(), transfer, key: Some(TsigKey { name: cfg.key_name.clone(), alg, secret }), timeout: Duration::from_secs(timeout_secs) })
+        Ok(Rfc2136 { server: cfg.server.clone(), transfer, key: Some(TsigKey { name: cfg.key_name.clone(), alg, secret }), timeout: Duration::from_secs(timeout_secs), left: Leaves::default() })
     }
 
     /// One signed update of `zone`, its signed answer checked.
@@ -159,13 +163,22 @@ impl Rfc2136 {
     }
 
     fn rr(&self, zone: &str, r: &Record, ttl: u32, change: Change) -> Result<Rr, String> {
-        Ok(Rr { fqdn: r.fqdn(zone), rtype: r.rtype.code(), ttl, rdata: wire::rdata_of(r.rtype, &r.value)?, change })
+        let as_read = r.id.as_deref().filter(|_| change == Change::Delete).and_then(|i| i.strip_prefix(RDATA));
+        let rdata = match as_read {
+            Some(h) => wire::unhex(h)?,
+            None => wire::rdata_of(r.rtype, &r.value)?,
+        };
+        Ok(Rr { fqdn: r.fqdn(zone), rtype: r.rtype.code(), ttl, rdata, change })
     }
 }
 
 impl Provider for Rfc2136 {
     fn kind(&self) -> &'static str {
         "rfc2136"
+    }
+
+    fn no_signing(&self) -> String {
+        "rfc2136: a dynamic update carries records, not keys: the server signs by its own setting (BIND: dnssec-policy), then check dnssec".into()
     }
 
     fn list_zones(&self) -> Result<Vec<ZoneInfo>, String> {
@@ -175,16 +188,28 @@ impl Provider for Rfc2136 {
     fn list_records(&self, zone: &str) -> Result<Vec<Record>, String> {
         let all = wire::axfr(address(&self.transfer)?, zone, self.key.as_ref(), now(), self.timeout).map_err(|e| format!("rfc2136 {e}"))?;
         let mut out = Vec::new();
+        self.left.begin();
         for r in all {
             let Some(t) = RType::of_code(r.rtype) else { continue };
             let Some(text) = r.text else { continue };
-            let name = rel_name(zone, &r.name)?;
-            let value = canon_value(zone, t, &text).map_err(|e| format!("rfc2136 {} {t}: {e}", r.name))?;
-            out.push(Record { name, rtype: t, value, ttl: r.ttl, id: None });
+            let read = rel_name(zone, &r.name).and_then(|name| Ok((name, canon_value(zone, t, &text)?)));
+            match read {
+                Ok((name, value)) => {
+                    // a server removes a record by its exact bytes: one written in another way (a long text split
+                    // elsewhere) is kept as it is
+                    let id = (wire::rdata_of(t, &value).ok().as_deref() != Some(r.rdata.as_slice()) && t == RType::Txt).then(|| format!("{RDATA}{}", wire::hex(&r.rdata)));
+                    out.push(Record { name, rtype: t, value, ttl: r.ttl, id });
+                }
+                Err(e) => self.left.push(zone, &r.name, t.word(), &e),
+            }
         }
         out.sort();
         out.dedup();
         Ok(out)
+    }
+
+    fn left_out(&self) -> Vec<LeftOut> {
+        self.left.all()
     }
 
     fn add(&self, zone: &str, record: &Record) -> Result<Option<String>, String> {
@@ -252,5 +277,17 @@ mod tests {
         assert!(e.starts_with("rfc2136 add www 300 A 192.0.2.1 at 127.0.0.1:9: "), "{e}");
         assert!(r.list_records("example.net").unwrap_err().starts_with("rfc2136 AXFR example.net from 127.0.0.1:9: "));
         assert!(r.list_zones().unwrap().is_empty());
+    }
+
+    // tests: delete record
+    #[test]
+    fn a_text_split_in_another_way_is_removed_by_its_own_bytes() {
+        let u = Rfc2136Config::from_options(&serde_yaml::from_str("server: 192.0.2.53\nunsigned: true\n").unwrap()).unwrap();
+        let p = Rfc2136::new(&u, 2).unwrap();
+        // "abc" "def", as the zone holds it; dnsm itself would write "abcdef"
+        let rdata = [3, b'a', b'b', b'c', 3, b'd', b'e', b'f'];
+        let r = Record { id: Some(format!("{RDATA}{}", wire::hex(&rdata))), ..Record::new("example.net", "k", RType::Txt, "abcdef", 300).unwrap() };
+        assert_eq!(p.rr("example.net", &r, 0, Change::Delete).unwrap().rdata, rdata);
+        assert_eq!(p.rr("example.net", &r, 60, Change::Add).unwrap().rdata, wire::txt_rdata("abcdef"));
     }
 }
