@@ -32,6 +32,20 @@ pub fn append(path: &Path, object: &Value) -> std::io::Result<()> {
     Journal::open(path, Chain::AUDIT).append_object(&object.to_string()).map(|_| ())
 }
 
+/// Whether a line can be appended to the audit at `path` (looked at before a change is made).
+pub fn writable(path: &Path) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let there = path.exists();
+    std::fs::OpenOptions::new().append(true).create(true).open(path)?;
+    if !there {
+        // the journal makes its file itself, with its mode
+        std::fs::remove_file(path)?;
+    }
+    Ok(())
+}
+
 /// The line of one change.
 pub fn change_line(zone: &str, provider: &str, c: &Change, digest: &str, approval: &str, outcome: &str, error: &str) -> Value {
     let r = &c.record;

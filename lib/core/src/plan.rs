@@ -8,8 +8,9 @@
 //! value the file does not name is REMOVED, a value whose time to live
 //! differs gets the file's (SET-TTL). THE ORDER keeps every name answered
 //! and every server's checks satisfied while the changes go in one by one:
-//! (1) a CNAME that goes, first — a CNAME stands alone, its name is free for
-//! the new one; (2) the addresses added (A, AAAA) — an MX, SRV or CNAME added
+//! (1) a CNAME that goes, and the other records of a name that becomes a
+//! CNAME, first — a CNAME stands alone, its name must be free for the new one
+//! (a server may take the update and leave the CNAME out); (2) the addresses added (A, AAAA) — an MX, SRV or CNAME added
 //! next may point at them (BIND refuses an MX to an in-zone name without an
 //! address); (3) every other addition; (4) the times to live; (5) the
 //! removals of the other records; (6) the addresses removed, last — nothing
@@ -26,6 +27,7 @@ use sha2::{Digest, Sha256};
 
 use crate::desired::Desired;
 use crate::model::{RType, Record};
+use crate::provider::LeftOut;
 
 /// What a change does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -163,8 +165,10 @@ pub fn plan(desired: &Desired, actual: &[Record]) -> Plan {
     }
     // the phases (stable: within one, the sets in name order)
     let address = |t: RType| matches!(t, RType::A | RType::Aaaa);
+    let new_cnames: BTreeSet<String> = changes.iter().filter(|c| c.op == Op::Add && c.record.rtype == RType::Cname).map(|c| c.record.name.clone()).collect();
     changes.sort_by_key(|c| match (c.op, c.record.rtype) {
         (Op::Remove, RType::Cname) => 1,
+        (Op::Remove, _) if new_cnames.contains(&c.record.name) => 1,
         (Op::Add, t) if address(t) => 2,
         (Op::Add, _) => 3,
         (Op::SetTtl, _) => 4,
@@ -174,6 +178,18 @@ pub fn plan(desired: &Desired, actual: &[Record]) -> Plan {
     let conflicts = conflicts(actual, &changes);
     let digest = digest(&zone, &changes);
     Plan { zone, changes, unchanged, left, conflicts, digest }
+}
+
+/// THE PLAN beside what the provider holds and dnsm does not read (`left`): a change of such a set, a CNAME beside one
+/// and a record beside such a CNAME are conflicts.
+pub fn beside(mut p: Plan, left: &[LeftOut]) -> Plan {
+    for l in left {
+        let hit = p.changes.iter().any(|c| c.record.name == l.name && (c.record.rtype.word() == l.rtype || c.op == Op::Add && (c.record.rtype == RType::Cname || l.rtype == RType::Cname.word())));
+        if hit {
+            p.conflicts.push(format!("{} {}: the provider holds a set there dnsm does not change ({})", l.name, l.rtype, l.why));
+        }
+    }
+    p
 }
 
 /// What the zone would hold after `changes`, held to the CNAME rule.
@@ -286,5 +302,26 @@ mod tests {
         // with prune the A goes and nothing conflicts
         let d = desired("prune: true\nrecords:\n  - { name: x, type: CNAME, value: ao01.example.net }\n");
         assert!(plan(&d, &[rec("x", RType::A, "192.0.2.1", 300, "1")]).conflicts.is_empty());
+    }
+
+    // tests: apply zone
+    #[test]
+    fn a_name_that_becomes_a_cname_is_freed_first() {
+        let d = desired("prune: true\nrecords:\n  - { name: x, type: CNAME, value: ao01.example.net }\n");
+        let p = plan(&d, &[rec("x", RType::A, "192.0.2.1", 300, "1"), rec("x", RType::Txt, "t", 300, "2"), rec("y", RType::A, "192.0.2.2", 300, "3")]);
+        assert_eq!(p.changes.iter().map(Change::line).collect::<Vec<_>>(), ["remove x 300 A 192.0.2.1", "remove x 300 TXT t", "add x 300 CNAME ao01.example.net", "remove y 300 A 192.0.2.2"]);
+    }
+
+    // tests: plan zone
+    #[test]
+    fn a_set_the_provider_holds_and_dnsm_does_not_read_is_a_conflict() {
+        let left = |n: &str, t: &str| vec![LeftOut { name: n.into(), rtype: t.into(), why: "an alias".into() }];
+        let d = desired("records:\n  - { name: x, type: A, value: 192.0.2.1 }\n");
+        assert!(beside(plan(&d, &[]), &left("x", "A")).conflicts[0].contains("x A: the provider holds"));
+        assert!(!beside(plan(&d, &[]), &left("x", "CNAME")).conflicts.is_empty());
+        assert!(beside(plan(&d, &[]), &left("x", "TXT")).conflicts.is_empty());
+        assert!(beside(plan(&d, &[]), &left("y", "A")).conflicts.is_empty());
+        let d = desired("records:\n  - { name: x, type: CNAME, value: ao01.example.net }\n");
+        assert!(!beside(plan(&d, &[]), &left("x", "TXT")).conflicts.is_empty());
     }
 }

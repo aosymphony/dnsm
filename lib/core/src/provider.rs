@@ -11,6 +11,36 @@ use serde::Serialize;
 
 use crate::model::{Record, ZoneInfo};
 
+/// A record set of the provider that dnsm does not change and does not show: an alias, a routing policy, a value it
+/// cannot read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LeftOut {
+    /// Relative to the zone (`@` = the zone).
+    pub name: String,
+    pub rtype: String,
+    pub why: String,
+}
+
+/// What the last `list_records` of a provider left out.
+#[derive(Default)]
+pub struct Leaves(std::sync::Mutex<Vec<LeftOut>>);
+
+impl Leaves {
+    /// A new list begins.
+    pub fn begin(&self) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    }
+    /// `name` as the provider writes it (absolute or relative).
+    pub fn push(&self, zone: &str, name: &str, rtype: &str, why: &str) {
+        let n = name.trim().trim_end_matches('.').to_ascii_lowercase();
+        let n = if n.is_empty() || n == zone { "@".to_string() } else { n.strip_suffix(&format!(".{zone}")).map(str::to_string).unwrap_or(n) };
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).push(LeftOut { name: n, rtype: rtype.to_ascii_uppercase(), why: why.to_string() });
+    }
+    pub fn all(&self) -> Vec<LeftOut> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+}
+
 /// What a DNS provider does.
 pub trait Provider: Send + Sync {
     /// The kind's word (`cloudns`, `rfc2136`).
@@ -20,6 +50,10 @@ pub trait Provider: Send + Sync {
     /// The records of `zone` dnsm manages (SOA and other types left out),
     /// canonical, with the provider's ids where it has them.
     fn list_records(&self, zone: &str) -> Result<Vec<Record>, String>;
+    /// The record sets the last `list_records` left out: there, not dnsm's to change.
+    fn left_out(&self) -> Vec<LeftOut> {
+        Vec::new()
+    }
     /// Adds `record` to what its name holds; the provider's id when it says one.
     fn add(&self, zone: &str, record: &Record) -> Result<Option<String>, String>;
     /// Removes exactly `record` (a record as `list_records` gave it).

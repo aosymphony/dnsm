@@ -33,7 +33,7 @@ use std::time::Duration;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use dnsm_core::model::{canon_value, rel_name, RType, Record, ZoneInfo};
-use dnsm_core::provider::Provider;
+use dnsm_core::provider::{Leaves, LeftOut, Provider};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use zeroize::Zeroizing;
@@ -229,12 +229,16 @@ pub fn body_of(zone: &str, view: &str, record: &Record) -> Result<Value, String>
     Ok(Value::Object(b))
 }
 
+/// The longest answer read (a large zone in one page).
+const BODY: u64 = 256 * 1024 * 1024;
+
 /// The provider of one configuration entry.
 pub struct Infoblox {
     base: String,
     view: String,
     auth: Zeroizing<String>,
     agent: ureq::Agent,
+    left: Leaves,
 }
 
 /// Every type the provider reads, in the order lists show them.
@@ -266,7 +270,7 @@ impl Infoblox {
         let pair = Zeroizing::new(format!("{}:{}", user.as_str(), password.as_str()));
         let auth = Zeroizing::new(format!("Basic {}", STANDARD.encode(pair.as_bytes())));
         let api = cfg.api.trim_end_matches('/');
-        Ok(Infoblox { base: format!("{api}/wapi/{}", cfg.wapi_version), view: cfg.view.clone(), auth, agent: agent(timeout_secs, &cfg.ca_file)? })
+        Ok(Infoblox { base: format!("{api}/wapi/{}", cfg.wapi_version), view: cfg.view.clone(), auth, agent: agent(timeout_secs, &cfg.ca_file)?, left: Leaves::default() })
     }
 
     /// One call; a failure names the call, the WAPI's words and their
@@ -291,7 +295,7 @@ impl Infoblox {
             }
         })?;
         let status = rsp.status().as_u16();
-        let text = rsp.body_mut().read_to_string().unwrap_or_default();
+        let text = rsp.body_mut().with_config().limit(BODY).read_to_string().map_err(|e| said(&format!("the answer ended early: {e}")))?;
         if !(200..300).contains(&status) {
             let words = match serde_json::from_str::<Value>(&text) {
                 Ok(v) if v.is_object() => {
@@ -335,12 +339,15 @@ impl Infoblox {
                 }
                 Value::Object(_) => {
                     out.extend(v["result"].as_array().into_iter().flatten().cloned());
+                    if !v["result"].is_array() {
+                        return Err(format!("infoblox {what}: an answer without a result"));
+                    }
                     match v["next_page_id"].as_str() {
                         Some(id) if !id.is_empty() => page = Some(id.to_string()),
                         _ => return Ok(out),
                     }
                 }
-                _ => return Ok(out),
+                _ => return Err(format!("infoblox {what}: an empty answer")),
             }
         }
         Err(format!("infoblox {what}: more than 1000 pages"))
@@ -372,7 +379,14 @@ impl Infoblox {
             Err(e) if e.contains("nknown object type") => return Ok(Vec::new()),
             Err(e) => return Err(e),
         };
-        rows.iter().map(|r| record_of(zone, t, r, zone_ttl)).collect()
+        let mut out = Vec::new();
+        for r in &rows {
+            match record_of(zone, t, r, zone_ttl) {
+                Ok(rec) => out.push(rec),
+                Err(e) => self.left.push(zone, &field(r, "name"), t.word(), &e),
+            }
+        }
+        Ok(out)
     }
 }
 
@@ -395,6 +409,7 @@ impl Provider for Infoblox {
 
     fn list_records(&self, zone: &str) -> Result<Vec<Record>, String> {
         let zone_ttl = self.zone_ttl(zone)?;
+        self.left.begin();
         let mut out = Vec::new();
         for t in types() {
             out.extend(self.records_of_type(zone, t, zone_ttl)?);
@@ -402,6 +417,10 @@ impl Provider for Infoblox {
         out.sort();
         out.dedup_by(|a, b| a.key() == b.key());
         Ok(out)
+    }
+
+    fn left_out(&self) -> Vec<LeftOut> {
+        self.left.all()
     }
 
     fn add(&self, zone: &str, record: &Record) -> Result<Option<String>, String> {

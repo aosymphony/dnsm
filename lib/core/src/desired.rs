@@ -136,6 +136,9 @@ impl DesiredFile {
         if let Some(p) = &self.provider {
             crate::config::check_name("provider", p)?;
         }
+        if self.prune && self.records.is_empty() {
+            return Err("prune: true and no records — that would remove every record of the zone; name the records it keeps, or prune: false".into());
+        }
         let mut seen = BTreeSet::new();
         let mut records: Vec<(Record, Option<String>)> = Vec::new();
         for (i, r) in self.records.iter().enumerate() {
@@ -362,5 +365,14 @@ mod tests {
         assert!(serde_yaml::from_str::<DesiredFile>(ok).unwrap().check().is_ok());
         let bad = "zone: example.net\nrecords:\n  - { name: www, type: CNAME, value: cdn.example.org, view: external }\n  - { name: www, type: A, value: 10.0.0.1 }\n";
         assert!(serde_yaml::from_str::<DesiredFile>(bad).unwrap().check().unwrap_err().starts_with("view external: www: a CNAME and other records"));
+    }
+
+    // tests: plan zone
+    #[test]
+    fn a_file_that_would_empty_the_zone_is_refused() {
+        let f = |y: &str| serde_yaml::from_str::<DesiredFile>(y).unwrap().check();
+        assert!(f("zone: example.net\nprune: true\n").unwrap_err().contains("every record"));
+        assert!(f("zone: example.net\nprune: true\nrecords: []\n").is_err());
+        assert!(f("zone: example.net\n").is_ok());
     }
 }

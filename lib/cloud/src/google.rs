@@ -27,7 +27,7 @@ use aws_lc_rs::rand::SystemRandom;
 use aws_lc_rs::signature::{RsaKeyPair, RSA_PKCS1_SHA256};
 use base64::Engine;
 use dnsm_core::model::{RType, Record, ZoneInfo};
-use dnsm_core::provider::Provider;
+use dnsm_core::provider::{Leaves, LeftOut, Provider};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use zeroize::Zeroizing;
@@ -146,6 +146,7 @@ pub struct Google {
     managed_zone: Option<String>,
     zones: Mutex<HashMap<String, String>>,
     changes: Mutex<HashMap<String, String>>,
+    left: Leaves,
 }
 
 /// The DER of a PEM private key (PKCS #8).
@@ -195,6 +196,7 @@ impl Google {
             managed_zone: cfg.managed_zone.clone(),
             zones: Mutex::default(),
             changes: Mutex::default(),
+            left: Leaves::default(),
         })
     }
 
@@ -320,7 +322,7 @@ impl Google {
         for d in datas {
             values.push(from_presentation(zone, t, d.as_str().unwrap_or("")).map_err(|e| format!("google rrsets: {name} {t}: {e}"))?);
         }
-        Ok(Some(Set { name, rtype: t, ttl, values }))
+        Ok(Some(Set { name, rtype: t, ttl, values, seen: String::new() }))
     }
 
     fn rrset(zone: &str, s: &Set) -> Value {
@@ -333,10 +335,10 @@ impl SetStore for Google {
         let mz = self.managed_zone(zone)?;
         let url = format!("{}/managedZones/{mz}/rrsets?name={}&type={}", self.base, enc(&fqdn_dot(zone, name)), t.word());
         for s in self.pages("rrsets.list", &url, "rrsets")? {
-            if let Some(set) = Google::set_of(zone, &s)? {
-                if set.name == name && set.rtype == t {
-                    return Ok(Some(set));
-                }
+            match Google::set_of(zone, &s)? {
+                Some(set) if set.name == name && set.rtype == t => return Ok(Some(set)),
+                None if s["type"].as_str() == Some(t.word()) => return Err(format!("google rrsets.list: {name} {t}: a routing policy, dnsm does not change it")),
+                _ => {}
             }
         }
         Ok(None)
@@ -376,12 +378,21 @@ impl Provider for Google {
     fn list_records(&self, zone: &str) -> Result<Vec<Record>, String> {
         let mz = self.managed_zone(zone)?;
         let mut sets = Vec::new();
+        self.left.begin();
         for s in self.pages("rrsets.list", &format!("{}/managedZones/{mz}/rrsets?maxResults=1000", self.base), "rrsets")? {
-            if let Some(set) = Google::set_of(zone, &s)? {
-                sets.push(set);
+            let (n, t) = (s["name"].as_str().unwrap_or(""), s["type"].as_str().unwrap_or(""));
+            match Google::set_of(zone, &s) {
+                Ok(Some(set)) => sets.push(set),
+                Ok(None) if RType::parse(t).is_ok_and(|t| crate::TYPES.contains(&t)) => self.left.push(zone, n, t, "a routing policy"),
+                Ok(None) => {}
+                Err(e) => self.left.push(zone, n, t, &e),
             }
         }
         Ok(sets::records_of(sets))
+    }
+
+    fn left_out(&self) -> Vec<LeftOut> {
+        self.left.all()
     }
 
     fn add(&self, zone: &str, record: &Record) -> Result<Option<String>, String> {

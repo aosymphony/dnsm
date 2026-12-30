@@ -31,7 +31,7 @@
 use std::time::Duration;
 
 use dnsm_core::model::{RType, Record, ZoneInfo};
-use dnsm_core::provider::Provider;
+use dnsm_core::provider::{Leaves, LeftOut, Provider};
 use dnsm_core::zonefile;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -144,11 +144,15 @@ struct Set {
     records: Vec<(String, bool)>,
 }
 
+/// The longest answer read (the API gives a zone in one piece).
+const BODY: u64 = 256 * 1024 * 1024;
+
 /// The provider of one configuration entry.
 pub struct Powerdns {
     zones_url: String,
     key: Zeroizing<String>,
     agent: ureq::Agent,
+    left: Leaves,
 }
 
 impl Powerdns {
@@ -160,7 +164,7 @@ impl Powerdns {
             return Err(format!("powerdns api_key_ref {}: an API key is one line of text", cfg.api_key_ref));
         }
         let api = cfg.api.trim_end_matches('/').trim_end_matches("/api/v1");
-        Ok(Powerdns { zones_url: format!("{api}/api/v1/servers/{}/zones", cfg.server_id), key, agent: agent(timeout_secs)? })
+        Ok(Powerdns { zones_url: format!("{api}/api/v1/servers/{}/zones", cfg.server_id), key, agent: agent(timeout_secs)?, left: Leaves::default() })
     }
 
     /// One call; a failure names the call, PowerDNS's words and their
@@ -182,7 +186,7 @@ impl Powerdns {
             }
         })?;
         let status = rsp.status().as_u16();
-        let text = rsp.body_mut().read_to_string().unwrap_or_default();
+        let text = rsp.body_mut().with_config().limit(BODY).read_to_string().map_err(|e| said(&format!("the answer ended early: {e}")))?;
         if !(200..300).contains(&status) {
             let words = serde_json::from_str::<Value>(&text).ok().and_then(|v| v["error"].as_str().map(String::from)).unwrap_or_else(|| text.trim().chars().take(200).collect());
             let words = if words.is_empty() { format!("HTTP {status}") } else { format!("HTTP {status} {words}") };
@@ -204,8 +208,10 @@ impl Powerdns {
     /// The zone's record sets by (absolute name, type).
     fn sets(&self, zone: &str) -> Result<Vec<(String, String, Set)>, String> {
         let v = self.call("GET", &format!("zone {zone}"), &self.zone_url(zone), None)?.unwrap_or_default();
+        // no list is not an empty one: a zone has at least its SOA
+        let sets = v["rrsets"].as_array().ok_or_else(|| format!("powerdns zone {zone}: an answer without record sets"))?;
         let mut out = Vec::new();
-        for s in v["rrsets"].as_array().into_iter().flatten() {
+        for s in sets {
             let name = s["name"].as_str().unwrap_or_default().to_ascii_lowercase();
             let rtype = s["type"].as_str().unwrap_or_default().to_ascii_uppercase();
             let ttl = s["ttl"].as_u64().unwrap_or(0) as u32;
@@ -266,19 +272,25 @@ impl Provider for Powerdns {
 
     fn list_records(&self, zone: &str) -> Result<Vec<Record>, String> {
         let mut out = Vec::new();
+        self.left.begin();
         for (name, rtype, set) in self.sets(zone)? {
             for (content, disabled) in &set.records {
                 if *disabled {
                     continue;
                 }
-                if let Some(r) = record_of(zone, &name, &rtype, set.ttl, content)? {
-                    out.push(r);
+                match record_of(zone, &name, &rtype, set.ttl, content) {
+                    Ok(r) => out.extend(r),
+                    Err(e) => self.left.push(zone, &name, &rtype, &e),
                 }
             }
         }
         out.sort();
         out.dedup_by(|a, b| a.key() == b.key());
         Ok(out)
+    }
+
+    fn left_out(&self) -> Vec<LeftOut> {
+        self.left.all()
     }
 
     fn add(&self, zone: &str, record: &Record) -> Result<Option<String>, String> {

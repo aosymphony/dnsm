@@ -7,12 +7,15 @@
 use dnsm_core::model::{canon_value, rel_name, RType, Record};
 
 /// One record set, canonical.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Set {
     pub name: String,
     pub rtype: RType,
     pub ttl: u32,
     pub values: Vec<String>,
+    /// How the service knows this state of the set again (its etag, its values as written): a change of the set names
+    /// it, and the service refuses the change when somebody changed the set meanwhile. Empty: nothing read.
+    pub seen: String,
 }
 
 impl Set {
@@ -27,7 +30,7 @@ pub trait SetStore {
     /// The set of `name` (relative, `@`) and `t` in `zone`, if there is one.
     fn get_set(&self, zone: &str, name: &str, t: RType) -> Result<Option<Set>, String>;
     /// Makes `old` (what is there now; `None`: nothing) into `new` (`None`:
-    /// no set).
+    /// no set). ONLY from that state: a set made or changed meanwhile is a refusal, never overwritten.
     fn put_set(&self, zone: &str, old: Option<&Set>, new: Option<&Set>) -> Result<(), String>;
 }
 
@@ -35,7 +38,7 @@ pub trait SetStore {
 /// is there with that time to live.
 pub fn add(s: &dyn SetStore, zone: &str, r: &Record) -> Result<Option<String>, String> {
     let old = s.get_set(zone, &r.name, r.rtype)?;
-    let mut new = old.clone().unwrap_or_else(|| Set { name: r.name.clone(), rtype: r.rtype, ttl: r.ttl, values: Vec::new() });
+    let mut new = old.clone().unwrap_or_else(|| Set { name: r.name.clone(), rtype: r.rtype, ttl: r.ttl, values: Vec::new(), seen: String::new() });
     if new.values.contains(&r.value) && new.ttl == r.ttl {
         return Ok(None);
     }

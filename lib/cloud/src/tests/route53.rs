@@ -96,7 +96,8 @@ fn the_record_sets_are_read_page_by_page_alias_and_policy_sets_left_out() {
     let weighted = "<ResourceRecordSet><Name>w.example.net.</Name><Type>A</Type><SetIdentifier>one</SetIdentifier><Weight>10</Weight><TTL>60</TTL><ResourceRecords><ResourceRecord><Value>192.0.2.99</Value></ResourceRecord></ResourceRecords></ResourceRecordSet>";
     let page2 = rrsets(&[set("\\052.apps.example.net.", "CNAME", 60, &["ingress.example.net."]), alias.into(), weighted.into(), set("_sip._tcp.example.net.", "SRV", 300, &["10 5 5060 sip.example.net."]), set("example.net.", "CAA", 300, &["0 issue \"letsencrypt.org\""])].concat(), None);
     let (url, seen) = api(ok(&[ONE_ZONE, &page1, &page2]));
-    let r = provider(d.path(), &url, "").list_records("example.net").unwrap();
+    let p = provider(d.path(), &url, "");
+    let r = p.list_records("example.net").unwrap();
     assert_eq!(
         r.iter().map(Record::line).collect::<Vec<_>>(),
         [
@@ -111,6 +112,7 @@ fn the_record_sets_are_read_page_by_page_alias_and_policy_sets_left_out() {
             "_sip._tcp 300 SRV 10 5 5060 sip.example.net",
         ]
     );
+    assert_eq!(p.left_out().into_iter().map(|l| (l.name, l.why)).collect::<Vec<_>>(), [("alias".to_string(), "an alias".to_string()), ("w".to_string(), "a routing policy".to_string())]);
     let s = seen.lock().unwrap();
     assert_eq!(s[1].line, "GET /2013-04-01/hostedzone/Z1AAAAAAAAAAAA/rrset?maxitems=300 HTTP/1.1");
     assert_eq!(s[2].line, "GET /2013-04-01/hostedzone/Z1AAAAAAAAAAAA/rrset?maxitems=300&name=%5C052.apps.example.net.&type=CNAME HTTP/1.1");
@@ -120,7 +122,7 @@ fn the_record_sets_are_read_page_by_page_alias_and_policy_sets_left_out() {
 // tests: create record
 // tests: check record
 #[test]
-fn a_record_is_added_to_its_set_by_upsert_and_the_change_waited_for() {
+fn a_record_is_added_to_its_set_as_read_and_the_change_waited_for() {
     let d = tempfile::tempdir().unwrap();
     let www = rrsets(&set("www.example.net.", "A", 300, &["192.0.2.1"]), None);
     let insync = r#"<GetChangeResponse><ChangeInfo><Id>/change/C2682N5HXP0BZ4</Id><Status>INSYNC</Status></ChangeInfo></GetChangeResponse>"#;
@@ -133,7 +135,7 @@ fn a_record_is_added_to_its_set_by_upsert_and_the_change_waited_for() {
     let s = seen.lock().unwrap();
     assert_eq!(s[1].line, "GET /2013-04-01/hostedzone/Z1AAAAAAAAAAAA/rrset?maxitems=10&name=www.example.net.&type=A HTTP/1.1");
     assert_eq!(s[2].line, "POST /2013-04-01/hostedzone/Z1AAAAAAAAAAAA/rrset/ HTTP/1.1");
-    assert!(s[2].body.contains("<Action>UPSERT</Action><ResourceRecordSet><Name>www.example.net.</Name><Type>A</Type><TTL>300</TTL><ResourceRecords><ResourceRecord><Value>192.0.2.1</Value></ResourceRecord><ResourceRecord><Value>192.0.2.2</Value></ResourceRecord></ResourceRecords>"), "{}", s[2].body);
+    assert!(s[2].body.contains("<Action>DELETE</Action><ResourceRecordSet><Name>www.example.net.</Name><Type>A</Type><TTL>300</TTL><ResourceRecords><ResourceRecord><Value>192.0.2.1</Value></ResourceRecord></ResourceRecords></ResourceRecordSet></Change><Change><Action>CREATE</Action><ResourceRecordSet><Name>www.example.net.</Name><Type>A</Type><TTL>300</TTL><ResourceRecords><ResourceRecord><Value>192.0.2.1</Value></ResourceRecord><ResourceRecord><Value>192.0.2.2</Value></ResourceRecord></ResourceRecords>"), "{}", s[2].body);
     assert_eq!(s[2].header("content-type"), Some("application/xml"));
     signed_as_received(&s[2], SECRET);
     assert_eq!(s[3].line, "GET /2013-04-01/change/C2682N5HXP0BZ4 HTTP/1.1");
@@ -157,7 +159,7 @@ fn a_new_set_holds_its_values_in_the_presentation_form() {
 // tests: delete record
 // tests: set ttl
 #[test]
-fn a_removal_upserts_the_rest_or_deletes_the_last_and_a_ttl_is_the_sets() {
+fn a_removal_keeps_the_rest_or_deletes_the_last_and_a_ttl_is_the_sets() {
     let d = tempfile::tempdir().unwrap();
     let two = rrsets(&set("www.example.net.", "A", 300, &["192.0.2.1", "192.0.2.2"]), None);
     let one = rrsets(&set("www.example.net.", "A", 300, &["192.0.2.1"]), None);
@@ -173,10 +175,12 @@ fn a_removal_upserts_the_rest_or_deletes_the_last_and_a_ttl_is_the_sets() {
     let e = p.set_ttl(z, &r("192.0.2.1"), 60).unwrap_err();
     assert!(e.contains("no record www 300 A 192.0.2.1 in example.net"), "{e}");
     let s = seen.lock().unwrap();
-    assert!(s[2].body.contains("<Action>UPSERT</Action>") && s[2].body.contains("192.0.2.1") && !s[2].body.contains("192.0.2.2"), "{}", s[2].body);
+    let created = |i: usize| s[i].body.split("<Action>CREATE</Action>").nth(1).unwrap_or_default().to_string();
+    assert!(created(2).contains("192.0.2.1") && !created(2).contains("192.0.2.2"), "{}", s[2].body);
     assert!(s[4].body.contains("<Action>DELETE</Action><ResourceRecordSet><Name>www.example.net.</Name><Type>A</Type><TTL>300</TTL>"), "{}", s[4].body);
     assert!(s[5].line.starts_with("GET "));
-    assert!(s[7].body.contains("<Action>UPSERT</Action>") && s[7].body.contains("<TTL>60</TTL>"), "{}", s[7].body);
+    assert!(!s[4].body.contains("CREATE"), "{}", s[4].body);
+    assert!(s[7].body.contains("<Action>DELETE</Action>") && created(7).contains("<TTL>60</TTL>"), "{}", s[7].body);
     assert_eq!(s.len(), 9);
 }
 
@@ -242,4 +246,24 @@ fn a_pinned_hosted_zone_is_checked_and_the_entry_holds_references_only() {
     let y = format!("access_key_id_ref: '{}'\nsecret_access_key_ref: '{}'\n", secret(d.path(), "bad", "AKID hunter2"), secret(d.path(), "s", "x"));
     let e = Route53::new(&Route53Config::from_options(&yaml(&y)).unwrap(), 5).err().unwrap();
     assert!(e.contains("an access key id is letters and digits") && !e.contains("hunter2"), "{e}");
+}
+
+// tests: create record
+// tests: apply zone
+#[test]
+fn an_alias_is_never_overwritten_and_a_text_is_replaced_as_it_was_written() {
+    let d = tempfile::tempdir().unwrap();
+    let alias = rrsets("<ResourceRecordSet><Name>lb.example.net.</Name><Type>A</Type><AliasTarget><HostedZoneId>Z2</HostedZoneId><DNSName>lb.example.org.</DNSName></AliasTarget></ResourceRecordSet>", None);
+    let txt = rrsets(&set("example.net.", "TXT", 300, &["\"part one \" \"part two\""]), None);
+    let (url, seen) = api(ok(&[ONE_ZONE, &alias, &txt, CHANGED]));
+    let p = provider(d.path(), &url, "");
+    let z = "example.net";
+    let e = p.add(z, &Record::new(z, "lb", RType::A, "192.0.2.5", 300).unwrap()).unwrap_err();
+    assert!(e.contains("an alias"), "{e}");
+    p.add(z, &Record::new(z, "@", RType::Txt, "v=spf1 -all", 300).unwrap()).unwrap();
+    let s = seen.lock().unwrap();
+    assert_eq!(s.iter().filter(|s| s.line.starts_with("POST")).count(), 1);
+    let (old, new) = s[3].body.split_once("<Action>CREATE</Action>").unwrap();
+    assert!(old.contains("<Value>&quot;part one &quot; &quot;part two&quot;</Value>"), "{old}");
+    assert!(new.contains("<Value>&quot;part one part two&quot;</Value>") && new.contains("v=spf1 -all"), "{new}");
 }

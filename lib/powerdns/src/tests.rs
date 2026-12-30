@@ -242,3 +242,31 @@ fn an_api_that_does_not_answer_is_said_so() {
     assert!(e.starts_with("powerdns zones:") && !e.contains(KEY), "{e}");
     assert!(provider(d.path(), "http://127.0.0.1:1").zone_updated("dnsm.test").is_none());
 }
+
+// tests: list records
+// tests: export zone
+#[test]
+fn an_answer_without_its_sets_is_no_empty_zone_and_an_odd_record_hides_no_other() {
+    let d = tempfile::tempdir().unwrap();
+    const ODD: &str = r#"{"rrsets":[{"name":"www.dnsm.test.","type":"A","ttl":60,"records":[{"content":"192.0.2.1"}]},{"name":"odd.dnsm.test.","type":"A","ttl":60,"records":[{"content":"no address"}]}]}"#;
+    let (url, _) = api(vec!["", "{}", ODD]);
+    let p = provider(d.path(), &url);
+    for _ in 0..2 {
+        assert!(p.list_records("dnsm.test").unwrap_err().contains("without record sets"));
+    }
+    assert_eq!(p.list_records("dnsm.test").unwrap().len(), 1);
+    assert_eq!(p.left_out()[0].name, "odd");
+}
+
+#[test]
+fn an_answer_cut_on_its_way_is_an_error() {
+    let sock = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://127.0.0.1:{}", sock.local_addr().unwrap().port());
+    std::thread::spawn(move || {
+        let (mut c, _) = sock.accept().unwrap();
+        let _ = c.read(&mut [0u8; 4096]);
+        let _ = c.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 90000\r\n\r\n{\"rrsets\":[");
+    });
+    let d = tempfile::tempdir().unwrap();
+    assert!(provider(d.path(), &url).list_records("dnsm.test").unwrap_err().contains("ended early"));
+}

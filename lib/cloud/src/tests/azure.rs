@@ -113,6 +113,11 @@ fn a_set_is_read_then_put_whole_or_deleted() {
     assert_eq!(body(2), json!({"properties": {"TTL": 300, "ARecords": [{"ipv4Address": "192.0.2.1"}]}}));
     assert_eq!(body(4), json!({"properties": {"TTL": 300, "ARecords": [{"ipv4Address": "192.0.2.1"}, {"ipv4Address": "192.0.2.2"}]}}));
     assert_eq!(s[6].line, format!("DELETE {url_www} HTTP/1.1"));
+    // a new set only where there is none, a change only of the set as it was read
+    assert_eq!((s[2].header("if-none-match"), s[2].header("if-match")), (Some("*"), None));
+    for i in [4, 6, 8] {
+        assert_eq!((s[i].header("if-match"), s[i].header("if-none-match")), (Some("e1"), None), "{i}");
+    }
     assert_eq!(body(8), json!({"properties": {"TTL": 60, "ARecords": [{"ipv4Address": "192.0.2.1"}]}}));
     assert!(p.zone_updated(z).is_none(), "Azure DNS says nothing of its name servers");
 }
@@ -120,7 +125,7 @@ fn a_set_is_read_then_put_whole_or_deleted() {
 #[test]
 fn each_type_is_put_in_its_own_shape() {
     use crate::sets::Set;
-    let set = |t: RType, ttl: u32, v: &[&str]| Set { name: "x".into(), rtype: t, ttl, values: v.iter().map(|s| s.to_string()).collect() };
+    let set = |t: RType, ttl: u32, v: &[&str]| Set { name: "x".into(), rtype: t, ttl, values: v.iter().map(|s| s.to_string()).collect(), seen: String::new() };
     for (s, want) in [
         (set(RType::Cname, 300, &["ao01.example.net"]), json!({"TTL": 300, "CNAMERecord": {"cname": "ao01.example.net"}})),
         (set(RType::Mx, 60, &["10 mx.example.net", "0 ."]), json!({"TTL": 60, "MXRecords": [{"preference": 10, "exchange": "mx.example.net"}, {"preference": 0, "exchange": "."}]})),
@@ -189,4 +194,27 @@ fn the_entry_holds_references_and_ids_of_their_form() {
         assert!(r.is_err(), "{what} must be refused");
         assert!(!r.unwrap_err().contains("hunter2"), "{what}: the refusal repeats the value");
     }
+}
+
+// tests: apply zone
+#[test]
+fn an_alias_set_is_never_written_and_a_set_changed_meanwhile_is_not_overwritten() {
+    let d = tempfile::tempdir().unwrap();
+    let alias = rs("lb", "A", json!({"TTL": 60, "targetResource": {"id": "/subscriptions/x/ip1"}}));
+    let odd = rs("odd", "A", json!({"TTL": 60, "ARecords": [{"ipv4Address": "not an address"}]}));
+    let one = rs("www", "A", json!({"TTL": 300, "ARecords": [{"ipv4Address": "192.0.2.1"}]}));
+    let changed = json!({"error": {"code": "PreconditionFailed", "message": "The condition '\"e1\"' in the If-Match header was not satisfied."}}).to_string();
+    let list = json!({"value": [alias.clone(), odd, one.clone()]}).to_string();
+    let (url, seen) = api(vec![(200, token()), (200, list), (200, alias.to_string()), (200, one.to_string()), (412, changed)]);
+    let p = provider(d.path(), &url);
+    let z = "example.net";
+    // one odd set does not hide the others, and what is left out is said
+    assert_eq!(p.list_records(z).unwrap().iter().map(Record::line).collect::<Vec<_>>(), ["www 300 A 192.0.2.1"]);
+    let left: Vec<(String, String)> = p.left_out().into_iter().map(|l| (l.name, l.rtype)).collect();
+    assert_eq!(left, [("lb".to_string(), "A".to_string()), ("odd".to_string(), "A".to_string())]);
+    let e = p.add(z, &Record::new(z, "lb", RType::A, "192.0.2.5", 300).unwrap()).unwrap_err();
+    assert!(e.contains("an alias"), "{e}");
+    let e = p.add(z, &Record::new(z, "www", RType::A, "192.0.2.2", 300).unwrap()).unwrap_err();
+    assert!(e.contains("changed meanwhile"), "{e}");
+    assert_eq!(seen.lock().unwrap().iter().filter(|s| s.line.starts_with("PUT")).count(), 1);
 }
