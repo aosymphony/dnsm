@@ -177,6 +177,10 @@ impl Provider for Rfc2136 {
         "rfc2136"
     }
 
+    fn no_signing(&self) -> String {
+        "rfc2136: a dynamic update carries records, not keys: the server signs by its own setting (BIND: dnssec-policy), then check dnssec".into()
+    }
+
     fn list_zones(&self) -> Result<Vec<ZoneInfo>, String> {
         Ok(Vec::new())
     }

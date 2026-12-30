@@ -27,7 +27,7 @@ use aws_lc_rs::rand::SystemRandom;
 use aws_lc_rs::signature::{RsaKeyPair, RSA_PKCS1_SHA256};
 use base64::Engine;
 use dnsm_core::model::{RType, Record, ZoneInfo};
-use dnsm_core::provider::{Leaves, LeftOut, Provider};
+use dnsm_core::provider::{Leaves, LeftOut, Provider, Signing};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use zeroize::Zeroizing;
@@ -408,6 +408,19 @@ impl Provider for Google {
     fn set_ttl(&self, zone: &str, record: &Record, ttl: u32) -> Result<(), String> {
         crate::writes("google", record.rtype)?;
         sets::set_ttl(self, zone, record, ttl).map_err(|e| if e.starts_with("no record") { format!("google changes.create: {e}") } else { e })
+    }
+
+    fn signing(&self, zone: &str) -> Result<Signing, String> {
+        let mz = self.managed_zone(zone)?;
+        let v = self.call("managedZones.get", "GET", &format!("{}/managedZones/{mz}", self.base), None)?;
+        // a zone never signed has no dnssecConfig
+        let state = v["dnssecConfig"]["state"].as_str().unwrap_or("off").to_string();
+        Ok(Signing { enabled: state != "off", state, ds: Vec::new() })
+    }
+
+    fn set_signing(&self, zone: &str, on: bool) -> Result<(), String> {
+        let mz = self.managed_zone(zone)?;
+        self.call("managedZones.patch", "PATCH", &format!("{}/managedZones/{mz}", self.base), Some(&json!({"dnssecConfig": {"state": if on { "on" } else { "off" }}}))).map(|_| ())
     }
 
     fn zone_updated(&self, zone: &str) -> Option<Result<bool, String>> {

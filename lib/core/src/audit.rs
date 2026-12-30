@@ -46,6 +46,51 @@ pub fn writable(path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// The line of a switch of a zone's signing.
+pub fn signing_line(zone: &str, provider: &str, on: bool, digest: &str, approval: &str, error: &str) -> Value {
+    let mut v = json!({
+        "at": now_rfc3339(),
+        "by": account(),
+        "action": if on { "sign" } else { "unsign" },
+        "zone": zone,
+        "provider": provider,
+        "name": "@",
+        "type": "DNSSEC",
+        "value": if on { "on" } else { "off" },
+        "digest": digest,
+        "outcome": if error.is_empty() { "applied" } else { "failed" },
+    });
+    for (k, t) in [("approval", approval), ("error", error)] {
+        if !t.is_empty() {
+            v[k] = json!(t);
+        }
+    }
+    v
+}
+
+/// The line of a weight that was changed.
+#[allow(clippy::too_many_arguments)]
+pub fn weight_line(zone: &str, provider: &str, of: &crate::provider::Steer, weight: u32, digest: &str, approval: &str, error: &str) -> Value {
+    let mut v = json!({
+        "at": now_rfc3339(),
+        "by": account(),
+        "action": "set-weight",
+        "zone": zone,
+        "provider": provider,
+        "name": of.name,
+        "type": of.rtype,
+        "value": format!("{}: {} -> {weight}", of.id, of.weight.unwrap_or_default()),
+        "digest": digest,
+        "outcome": if error.is_empty() { "applied" } else { "failed" },
+    });
+    for (k, t) in [("approval", approval), ("error", error)] {
+        if !t.is_empty() {
+            v[k] = json!(t);
+        }
+    }
+    v
+}
+
 /// The line of one change.
 pub fn change_line(zone: &str, provider: &str, c: &Change, digest: &str, approval: &str, outcome: &str, error: &str) -> Value {
     let r = &c.record;

@@ -218,3 +218,22 @@ fn an_alias_set_is_never_written_and_a_set_changed_meanwhile_is_not_overwritten(
     assert!(e.contains("changed meanwhile"), "{e}");
     assert_eq!(seen.lock().unwrap().iter().filter(|s| s.line.starts_with("PUT")).count(), 1);
 }
+
+// tests: set signing, show signing
+#[test]
+fn a_zone_is_signed_when_its_dnssec_configuration_is_there() {
+    let d = tempfile::tempdir().unwrap();
+    let conf = json!({"properties": {"provisioningState": "Succeeded", "signingKeys": [{"delegationSignerInfo": [{"record": "5 13 2 AB"}]}]}}).to_string();
+    let (url, seen) = api(vec![(200, token()), (404, r#"{"error":{"code":"NotFound","message":"no"}}"#.into()), (201, "{}".into()), (200, conf), (200, String::new()), (404, r#"{"error":{"code":"ParentResourceNotFound","message":"no zone"}}"#.into())]);
+    let p = provider(d.path(), &url);
+    assert!(!p.signing("example.net").unwrap().enabled);
+    p.set_signing("example.net", true).unwrap();
+    let s = p.signing("example.net").unwrap();
+    assert!(s.enabled);
+    assert_eq!(s.ds, ["5 13 2 AB"]);
+    p.set_signing("example.net", false).unwrap();
+    assert!(p.signing("example.net").is_err(), "a zone that is not there is not an unsigned zone");
+    let l: Vec<String> = seen.lock().unwrap().iter().map(|s| s.line.clone()).collect();
+    assert!(l[2].starts_with(&format!("PUT {BASE}/example.net/dnssecConfigs/default?api-version=")), "{}", l[2]);
+    assert!(l[4].starts_with("DELETE "), "{}", l[4]);
+}

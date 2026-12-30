@@ -41,6 +41,34 @@ impl Leaves {
     }
 }
 
+/// Whether the provider signs a zone (DNSSEC), as it says it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Signing {
+    pub enabled: bool,
+    /// The provider's own word (`active`, `pending`, `on`, …).
+    pub state: String,
+    /// The DS records it names for the parent; empty when it names none (`check dnssec` works them out).
+    pub ds: Vec<String>,
+}
+
+/// One record set of a routing policy: which of several answers a client gets.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Steer {
+    /// Relative to the zone (`@` = the zone).
+    pub name: String,
+    pub rtype: String,
+    /// What tells it from the other sets of its name.
+    pub id: String,
+    /// `weighted`, `failover`, `latency`, `geo`, … .
+    pub policy: String,
+    /// The policy's own word (`PRIMARY`, a region, a country).
+    pub place: String,
+    pub weight: Option<u32>,
+    /// The health check that takes it out of the answers; empty = none.
+    pub health_check: String,
+    pub answers: Vec<String>,
+}
+
 /// What a DNS provider does.
 pub trait Provider: Send + Sync {
     /// The kind's word (`cloudns`, `rfc2136`).
@@ -64,6 +92,26 @@ pub trait Provider: Send + Sync {
     /// servers; `None` when it cannot say.
     fn zone_updated(&self, _zone: &str) -> Option<Result<bool, String>> {
         None
+    }
+    /// The zone's record sets of a routing policy.
+    fn steering(&self, _zone: &str) -> Result<Vec<Steer>, String> {
+        Err(format!("{}: routing policies are not read through this provider", self.kind()))
+    }
+    /// Gives one weighted set, exactly as `steering` gave it, another weight.
+    fn set_weight(&self, _zone: &str, _of: &Steer, _weight: u32) -> Result<(), String> {
+        Err(format!("{}: weights are not changed through this provider", self.kind()))
+    }
+    /// Whether the provider signs the zone.
+    fn signing(&self, _zone: &str) -> Result<Signing, String> {
+        Err(self.no_signing())
+    }
+    /// Switches the signing of the zone on or off, with keys the provider makes and keeps.
+    fn set_signing(&self, _zone: &str, _on: bool) -> Result<(), String> {
+        Err(self.no_signing())
+    }
+    /// Why signing is not switched through this provider.
+    fn no_signing(&self) -> String {
+        format!("{}: DNSSEC signing is not switched through this provider", self.kind())
     }
     /// A time to live the provider takes (ClouDNS takes a list of values).
     fn check_ttl(&self, _ttl: u32) -> Result<(), String> {

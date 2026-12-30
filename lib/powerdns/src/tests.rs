@@ -270,3 +270,40 @@ fn an_answer_cut_on_its_way_is_an_error() {
     let d = tempfile::tempdir().unwrap();
     assert!(provider(d.path(), &url).list_records("dnsm.test").unwrap_err().contains("ended early"));
 }
+
+// tests: add record
+/// ONE SET IS READ FOR ONE CHANGE, not the whole zone; a name of a wildcard is itself in the
+/// question, and a server that does not know the question (it sends everything) changes nothing.
+#[test]
+fn a_change_reads_its_own_set_and_not_the_zone() {
+    let d = tempfile::tempdir().unwrap();
+    let (url, seen) = api(vec![ZONE, NO_CONTENT, ZONE, NO_CONTENT]);
+    let p = provider(d.path(), &url);
+    let rec = |name: &str| Record::new("dnsm.test", name, RType::A, "192.0.2.77", 60).unwrap();
+    p.add("dnsm.test", &rec("fresh")).unwrap();
+    p.add("dnsm.test", &rec("*.lab")).unwrap();
+    let asked: Vec<String> = seen.lock().unwrap().iter().map(|s| s.0.clone()).filter(|l| l.starts_with("GET")).collect();
+    assert_eq!(asked, [
+        "GET /api/v1/servers/localhost/zones/dnsm.test.?rrset_name=fresh.dnsm.test.&rrset_type=A HTTP/1.1",
+        "GET /api/v1/servers/localhost/zones/dnsm.test.?rrset_name=%2A.lab.dnsm.test.&rrset_type=A HTTP/1.1",
+    ]);
+}
+
+// tests: set signing, show signing
+#[test]
+fn signing_makes_one_key_and_its_end_deletes_every_key() {
+    const KEYS: &str = r#"[{"id":7,"keytype":"csk","active":true,"ds":["1 13 2 ab"]},{"id":9,"keytype":"zsk","active":false}]"#;
+    let dir = tempfile::tempdir().unwrap();
+    let (url, seen) = api(vec!["[]", r#"201 {"id":7}"#, NO_CONTENT, KEYS, KEYS, NO_CONTENT, NO_CONTENT, NO_CONTENT]);
+    let p = provider(dir.path(), &url);
+    assert!(!p.signing("dnsm.test").unwrap().enabled);
+    p.set_signing("dnsm.test", true).unwrap();
+    let s = p.signing("dnsm.test").unwrap();
+    assert!(s.enabled);
+    assert_eq!(s.ds, ["1 13 2 ab"]);
+    p.set_signing("dnsm.test", false).unwrap();
+    let base = "/api/v1/servers/localhost/zones/dnsm.test.";
+    let lines: Vec<String> = seen.lock().unwrap().iter().map(|s| s.0.trim_end_matches(" HTTP/1.1").to_string()).collect();
+    assert_eq!(lines[1..3], [format!("POST {base}/cryptokeys"), format!("PUT {base}/rectify")]);
+    assert_eq!(lines[5..], [format!("DELETE {base}/cryptokeys/7"), format!("DELETE {base}/cryptokeys/9"), format!("PUT {base}/rectify")]);
+}

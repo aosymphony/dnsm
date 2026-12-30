@@ -267,3 +267,27 @@ fn an_alias_is_never_overwritten_and_a_text_is_replaced_as_it_was_written() {
     assert!(old.contains("<Value>&quot;part one &quot; &quot;part two&quot;</Value>"), "{old}");
     assert!(new.contains("<Value>&quot;part one part two&quot;</Value>") && new.contains("v=spf1 -all"), "{new}");
 }
+
+// tests: list steering
+// tests: set weight
+#[test]
+fn a_weight_changes_and_nothing_else_of_its_set() {
+    let d = tempfile::tempdir().unwrap();
+    let w = |id: &str, n: u32, rest: &str| format!("<ResourceRecordSet><Name>www.example.net.</Name><Type>A</Type><SetIdentifier>{id}</SetIdentifier><Weight>{n}</Weight>{rest}</ResourceRecordSet>");
+    let plain = "<TTL>60</TTL><ResourceRecords><ResourceRecord><Value>192.0.2.1</Value></ResourceRecord></ResourceRecords><HealthCheckId>hc-1</HealthCheckId>";
+    let alias = "<AliasTarget><HostedZoneId>Z2</HostedZoneId><DNSName>lb.example.org.</DNSName><EvaluateTargetHealth>true</EvaluateTargetHealth></AliasTarget>";
+    let page = rrsets(&[set("example.net.", "A", 300, &["192.0.2.10"]), w("fra", 30, plain), w("ber", 10, alias)].concat(), None);
+    let done = "<ChangeResourceRecordSetsResponse><ChangeInfo><Id>/change/C1</Id><Status>PENDING</Status></ChangeInfo></ChangeResourceRecordSetsResponse>";
+    let (url, seen) = api(ok(&[ONE_ZONE, &page, &page, done, &page]));
+    let p = provider(d.path(), &url, "");
+    let s = p.steering("example.net").unwrap();
+    assert_eq!(s.iter().map(|s| (s.name.as_str(), s.id.as_str(), s.policy.as_str(), s.weight, s.health_check.as_str(), s.answers.join(","))).collect::<Vec<_>>(), [("www", "fra", "weighted", Some(30), "hc-1", "192.0.2.1".to_string()), ("www", "ber", "weighted", Some(10), "", "alias lb.example.org".into())]);
+    p.set_weight("example.net", &s[1], 0).unwrap();
+    let body = seen.lock().unwrap()[3].body.clone();
+    assert!(body.contains(&format!("<Action>DELETE</Action>{}</Change><Change><Action>CREATE</Action>{}</Change>", w("ber", 10, alias), w("ber", 0, alias))), "{body}");
+    // the set is another one now: nothing is sent
+    let mut other = s[0].clone();
+    other.weight = Some(31);
+    assert!(p.set_weight("example.net", &other, 5).unwrap_err().contains("another one now"));
+    assert_eq!(seen.lock().unwrap().len(), 5);
+}

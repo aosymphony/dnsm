@@ -31,7 +31,7 @@
 use std::time::Duration;
 
 use dnsm_core::model::{RType, Record, ZoneInfo};
-use dnsm_core::provider::{Leaves, LeftOut, Provider};
+use dnsm_core::provider::{Leaves, LeftOut, Provider, Signing};
 use dnsm_core::zonefile;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -144,6 +144,14 @@ struct Set {
     records: Vec<(String, bool)>,
 }
 
+/// `name` in a query of a URL: a `*`, a `+` or an `&` of a name is itself.
+fn escaped(name: &str) -> String {
+    name.bytes().fold(String::new(), |out, b| match b {
+        b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' | b'.' => out + &char::from(b).to_string(),
+        _ => out + &format!("%{b:02X}"),
+    })
+}
+
 /// The longest answer read (the API gives a zone in one piece).
 const BODY: u64 = 256 * 1024 * 1024;
 
@@ -175,6 +183,9 @@ impl Powerdns {
         let sent = match (method, body) {
             ("GET", _) => self.agent.get(url).header("X-API-Key", key).header("Accept", "application/json").call(),
             ("PATCH", Some(b)) => self.agent.patch(url).header("X-API-Key", key).send_json(b),
+            ("POST", Some(b)) => self.agent.post(url).header("X-API-Key", key).send_json(b),
+            ("PUT", None) => self.agent.put(url).header("X-API-Key", key).send_empty(),
+            ("DELETE", None) => self.agent.delete(url).header("X-API-Key", key).call(),
             _ => return Err(said(&format!("no call {method}"))),
         };
         let mut rsp = sent.map_err(|e| {
@@ -205,9 +216,14 @@ impl Powerdns {
         format!("{}/{zone}.", self.zones_url)
     }
 
-    /// The zone's record sets by (absolute name, type).
-    fn sets(&self, zone: &str) -> Result<Vec<(String, String, Set)>, String> {
-        let v = self.call("GET", &format!("zone {zone}"), &self.zone_url(zone), None)?.unwrap_or_default();
+    /// The zone's record sets by (absolute name, type); `only` one name and type: the server
+    /// sends no more than that (a server that does not know the question sends the whole zone).
+    fn sets(&self, zone: &str, only: Option<(&str, &str)>) -> Result<Vec<(String, String, Set)>, String> {
+        let url = match only {
+            Some((name, rtype)) => format!("{}?rrset_name={}&rrset_type={rtype}", self.zone_url(zone), escaped(name)),
+            None => self.zone_url(zone),
+        };
+        let v = self.call("GET", &format!("zone {zone}"), &url, None)?.unwrap_or_default();
         // no list is not an empty one: a zone has at least its SOA
         let sets = v["rrsets"].as_array().ok_or_else(|| format!("powerdns zone {zone}: an answer without record sets"))?;
         let mut out = Vec::new();
@@ -221,10 +237,19 @@ impl Powerdns {
         Ok(out)
     }
 
+    fn keys_url(&self, zone: &str) -> String {
+        format!("{}/cryptokeys", self.zone_url(zone))
+    }
+
+    fn keys(&self, zone: &str) -> Result<Vec<Value>, String> {
+        let v = self.call("GET", &format!("the signing keys of {zone}"), &self.keys_url(zone), None)?.unwrap_or_default();
+        v.as_array().cloned().ok_or_else(|| format!("powerdns {zone}: an answer without its signing keys"))
+    }
+
     /// The set of `record`'s name and type, empty when there is none.
     fn set_of(&self, zone: &str, record: &Record) -> Result<Set, String> {
         let name = format!("{}.", record.fqdn(zone));
-        Ok(self.sets(zone)?.into_iter().find(|(n, t, _)| *n == name && t == record.rtype.word()).map(|(_, _, s)| s).unwrap_or(Set { ttl: record.ttl, records: Vec::new() }))
+        Ok(self.sets(zone, Some((&name, record.rtype.word())))?.into_iter().find(|(n, t, _)| *n == name && t == record.rtype.word()).map(|(_, _, s)| s).unwrap_or(Set { ttl: record.ttl, records: Vec::new() }))
     }
 
     /// Whether `content` of the server is `record`'s value.
@@ -273,7 +298,7 @@ impl Provider for Powerdns {
     fn list_records(&self, zone: &str) -> Result<Vec<Record>, String> {
         let mut out = Vec::new();
         self.left.begin();
-        for (name, rtype, set) in self.sets(zone)? {
+        for (name, rtype, set) in self.sets(zone, None)? {
             for (content, disabled) in &set.records {
                 if *disabled {
                     continue;
@@ -320,6 +345,30 @@ impl Provider for Powerdns {
         }
         set.ttl = ttl;
         self.send(zone, "set-ttl", record, &set)
+    }
+
+    // https://doc.powerdns.com/authoritative/http-api/cryptokey.html: the keys of a zone; a zone with an active
+    // key is signed by the server as it answers
+    fn signing(&self, zone: &str) -> Result<Signing, String> {
+        let keys = self.keys(zone)?;
+        let active: Vec<&Value> = keys.iter().filter(|k| k["active"] == true).collect();
+        let mut ds: Vec<String> = active.iter().flat_map(|k| k["ds"].as_array().into_iter().flatten()).filter_map(|d| d.as_str().map(String::from)).collect();
+        ds.sort();
+        Ok(Signing { enabled: !active.is_empty(), state: format!("{} key(s), {} active", keys.len(), active.len()), ds })
+    }
+
+    fn set_signing(&self, zone: &str, on: bool) -> Result<(), String> {
+        let url = self.keys_url(zone);
+        if on {
+            self.call("POST", &format!("make a signing key for {zone}"), &url, Some(&json!({"keytype": "csk", "active": true})))?;
+        } else {
+            for k in self.keys(zone)? {
+                let id = k["id"].as_u64().ok_or_else(|| format!("powerdns {zone}: a key without its number"))?;
+                self.call("DELETE", &format!("delete the signing key {id} of {zone}"), &format!("{url}/{id}"), None)?;
+            }
+        }
+        // the order of the names a signed zone needs (NSEC); an own server setting may do it by itself
+        self.call("PUT", &format!("rectify {zone}"), &format!("{}/rectify", self.zone_url(zone)), None).map(|_| ())
     }
 }
 

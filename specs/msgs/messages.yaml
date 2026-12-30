@@ -118,6 +118,15 @@ messages:
   1036:
     severity: E
     text: "{zone} at {provider}: the changes are made, and the zone could not be read again: {reason}"
+  1037:
+    severity: I
+    text: "imported {zone}: {count} record set(s) of the cluster {cluster}, {gone} gone → {file} — aoex dnsm plan zone --zone {zone} shows what changes"
+  1038:
+    severity: W
+    text: "{zone}: no entry for {name} — {reason}"
+  1039:
+    severity: W
+    text: "{zone}: {name} waits — {object} has no address yet; an entry it had stays"
 
   # ── the shared policy command (ao-clap policy-lib; block 8000-8099 in
   # every family) ─────────────────────────────────────────────────

@@ -380,6 +380,10 @@ impl Provider for Cloudns {
         "cloudns"
     }
 
+    fn no_signing(&self) -> String {
+        "cloudns: the signing of a zone is not built (activate-dnssec of the HTTP API)".into()
+    }
+
     fn list_zones(&self) -> Result<Vec<ZoneInfo>, String> {
         let mut out = Vec::new();
         for page in 1..=100 {

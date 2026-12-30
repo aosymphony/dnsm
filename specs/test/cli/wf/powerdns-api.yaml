@@ -83,8 +83,24 @@ tasks:
     out=$(aoex dnsm list records --zone dnsm.test); ! grep -q '^x ' <<<"$out" || exit 1;
     ! grep -rqF "$(cat "$S/pdns-api-key")" "${WORK}"/*.err "${WORK}"/*.txt "${AO_DATA}" || exit 1;
     ! grep -rqF not-the-key-of-the-server "${WORK}"/*.err "${WORK}"/*.txt "${AO_DATA}"
-- name: stop-the-server
+- name: the-zone-is-signed-and-unsigned
   depends_on: [a-wrong-api-key]
+  command: >-
+    set -e; port="$(cat "${WORK}/pdns/dns-port")";
+    aoex dnsm show signing --zone dnsm.test | grep -q '^dnsm.test at lab-pdns: not signed';
+    aoex dnsm set signing --zone dnsm.test --enabled true > "${WORK}/sg0.txt" 2>&1; grep -q 'DRY RUN' "${WORK}/sg0.txt";
+    aoex dnsm show signing --zone dnsm.test | grep -q 'not signed';
+    aoex dnsm set signing --zone dnsm.test --enabled true --dry-run false > "${WORK}/sg1.txt" 2>&1; cat "${WORK}/sg1.txt";
+    aoex dnsm show signing --zone dnsm.test --output json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["enabled"] and d["ds"], d';
+    aoex dnsm check dnssec --zone dnsm.test --nameservers "127.0.0.1:$port" --parent-nameservers "127.0.0.1:$port" --output json > "${WORK}/sg2.json" 2> /dev/null || true;
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["keys"] and all(s["signs"] for s in d["servers"]), d' "${WORK}/sg2.json";
+    rc=0; aoex dnsm set signing --zone dnsm.test --enabled false --parent-nameservers 127.0.0.1:1 --dry-run false > "${WORK}/sg3.txt" 2>&1 || rc=$?; cat "${WORK}/sg3.txt"; test "$rc" -eq 3;
+    aoex dnsm show signing --zone dnsm.test | grep -q '^dnsm.test at lab-pdns: signed';
+    aoex dnsm set signing --zone dnsm.test --enabled false --parent-nameservers "127.0.0.1:$port" --dry-run false > "${WORK}/sg4.txt" 2>&1 || { cat "${WORK}/sg4.txt"; exit 1; };
+    aoex dnsm show signing --zone dnsm.test | grep -q 'not signed';
+    aoex dnsm list audit --zone dnsm.test | grep -q unsign
+- name: stop-the-server
+  depends_on: [the-zone-is-signed-and-unsigned]
   command: >-
     bash "${REPO}/specs/example/fixtures/pdns.sh" stop "${WORK}/pdns"
 edges:
@@ -95,4 +111,6 @@ edges:
 - from: ttl-and-remove
   to: a-wrong-api-key
 - from: a-wrong-api-key
+  to: the-zone-is-signed-and-unsigned
+- from: the-zone-is-signed-and-unsigned
   to: stop-the-server

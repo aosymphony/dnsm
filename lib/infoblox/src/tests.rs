@@ -108,7 +108,7 @@ fn the_forward_zones_of_the_view_are_listed_with_basic_auth() {
 #[test]
 fn every_object_reads_into_its_canonical_record_page_by_page() {
     let d = tempfile::tempdir().unwrap();
-    let (url, seen) = api(vec![ZONE_TTL, A_PAGE1, A_PAGE2, AAAA, CNAME, TXT, MX, CAA_UNKNOWN, SRV, NS, EMPTY]);
+    let (url, seen) = api(vec![ZONE_TTL, A_PAGE1, A_PAGE2, AAAA, CNAME, TXT, MX, CAA_UNKNOWN, SRV, NS, EMPTY, EMPTY]);
     let r = provider(d.path(), &url).list_records("ddi.test").unwrap();
     assert_eq!(
         r.iter().map(Record::line).collect::<Vec<_>>(),
@@ -126,9 +126,22 @@ fn every_object_reads_into_its_canonical_record_page_by_page() {
     );
     assert_eq!(r.iter().find(|x| x.rtype == RType::Cname).unwrap().id.as_deref(), Some("record:cname/x2:wiki.ddi.test/default"));
     let s = seen.lock().unwrap();
-    assert!(s[1].0.starts_with("GET /wapi/v2.12/record:a?zone=ddi.test&view=default&_return_fields=name,ttl,use_ttl,ipv4addr&_paging=1"), "{}", s[1].0);
+    assert!(s[1].0.starts_with("GET /wapi/v2.12/record:a?zone=ddi.test&view=default&_return_fields=name,ttl,use_ttl,ipv4addr,disable&_paging=1"), "{}", s[1].0);
     assert!(s[2].0.contains("&_page_id=789c:5d8e "), "{}", s[2].0);
     assert!(s[10].0.starts_with("GET /wapi/v2.12/record:ptr?"), "{}", s[10].0);
+}
+
+/// A disabled record is not answered by the grid, and an address in a host record is there already: both are said.
+#[test]
+fn a_disabled_record_and_a_host_record_are_said_and_are_no_records_of_the_list() {
+    let d = tempfile::tempdir().unwrap();
+    let a = r#"{"result":[{"_ref":"record:a/1:old.ddi.test/default","name":"old.ddi.test","ipv4addr":"192.0.2.9","use_ttl":false,"disable":true},{"_ref":"record:a/2:www.ddi.test/default","name":"www.ddi.test","ipv4addr":"192.0.2.1","use_ttl":false,"disable":false}]}"#;
+    let host = r#"{"result":[{"_ref":"record:host/3:srv1.ddi.test/default","name":"srv1.ddi.test","configure_for_dns":true,"ipv4addrs":[{"ipv4addr":"192.0.2.7","host":"srv1.ddi.test"}]},{"_ref":"record:host/4:dhcp.ddi.test/default","name":"dhcp.ddi.test","configure_for_dns":false,"ipv4addrs":[{"ipv4addr":"192.0.2.8"}]}]}"#;
+    let (url, _) = api(vec![ZONE_TTL, a, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, host]);
+    let p = provider(d.path(), &url);
+    assert_eq!(p.list_records("ddi.test").unwrap().iter().map(Record::line).collect::<Vec<_>>(), ["www 3600 A 192.0.2.1"]);
+    let left: Vec<String> = p.left_out().iter().map(|l| format!("{} {} {}", l.name, l.rtype, l.why)).collect();
+    assert_eq!(left, ["old A it is disabled in the grid", "srv1 A it is in a host record of the grid"]);
 }
 
 // tests: create record

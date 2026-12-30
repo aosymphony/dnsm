@@ -372,7 +372,9 @@ impl Infoblox {
 
     fn records_of_type(&self, zone: &str, t: RType, zone_ttl: u32) -> Result<Vec<Record>, String> {
         let Some((object, fields)) = object_of(t) else { return Ok(Vec::new()) };
-        let path = format!("{object}?zone={}&view={}&_return_fields=name,ttl,use_ttl,{}", enc(zone), enc(&self.view), fields.join(","));
+        // a name server record has no switch to disable it
+        let disable = if t == RType::Ns { "" } else { ",disable" };
+        let path = format!("{object}?zone={}&view={}&_return_fields=name,ttl,use_ttl,{}{disable}", enc(zone), enc(&self.view), fields.join(","));
         let rows = match self.get_all(&format!("{object} of {zone}"), &path) {
             Ok(r) => r,
             // a WAPI version without the object (record:caa before 2.10): none of the type
@@ -381,6 +383,11 @@ impl Infoblox {
         };
         let mut out = Vec::new();
         for r in &rows {
+            // the grid does not answer it: shown as a record, a check would pass on an address nobody gets
+            if r["disable"] == true {
+                self.left.push(zone, &field(r, "name"), t.word(), "it is disabled in the grid");
+                continue;
+            }
             match record_of(zone, t, r, zone_ttl) {
                 Ok(rec) => out.push(rec),
                 Err(e) => self.left.push(zone, &field(r, "name"), t.word(), &e),
@@ -388,11 +395,33 @@ impl Infoblox {
         }
         Ok(out)
     }
+
+    /// THE HOST RECORDS of the zone: each holds a name with its addresses, beside the A and AAAA records. dnsm does not
+    /// change them; not said, the same address would be added a second time.
+    fn host_records(&self, zone: &str) -> Result<(), String> {
+        let path = format!("record:host?zone={}&view={}&_return_fields=name,configure_for_dns,ipv4addrs,ipv6addrs", enc(zone), enc(&self.view));
+        let rows = match self.get_all(&format!("record:host of {zone}"), &path) {
+            Err(e) if e.contains("nknown object type") => return Ok(()),
+            r => r?,
+        };
+        for r in rows.iter().filter(|r| r["configure_for_dns"] != false) {
+            for (k, t) in [("ipv4addrs", RType::A), ("ipv6addrs", RType::Aaaa)] {
+                if r[k].as_array().is_some_and(|a| !a.is_empty()) {
+                    self.left.push(zone, &field(r, "name"), t.word(), "it is in a host record of the grid");
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 impl Provider for Infoblox {
     fn kind(&self) -> &'static str {
         "infoblox"
+    }
+
+    fn no_signing(&self) -> String {
+        "infoblox: the signing of a zone is not built (the WAPI function dnssec_operation of zone_auth)".into()
     }
 
     fn list_zones(&self) -> Result<Vec<ZoneInfo>, String> {
@@ -414,6 +443,7 @@ impl Provider for Infoblox {
         for t in types() {
             out.extend(self.records_of_type(zone, t, zone_ttl)?);
         }
+        self.host_records(zone)?;
         out.sort();
         out.dedup_by(|a, b| a.key() == b.key());
         Ok(out)

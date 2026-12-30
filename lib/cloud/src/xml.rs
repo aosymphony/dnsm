@@ -24,6 +24,11 @@ impl El {
     pub fn text_of(&self, n: &str) -> String {
         self.child(n).map(|k| k.text.clone()).unwrap_or_default()
     }
+    /// The element as XML again, its children in their order.
+    pub fn write(&self) -> String {
+        let inner: String = if self.kids.is_empty() { escape(&self.text) } else { self.kids.iter().map(El::write).collect() };
+        format!("<{0}>{inner}</{0}>", self.name)
+    }
     /// The first element named `n` at any depth (itself first).
     pub fn find(&self, n: &str) -> Option<&El> {
         if self.name == n {

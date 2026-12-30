@@ -21,7 +21,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use dnsm_core::model::{canon_value, RType, Record, ZoneInfo};
-use dnsm_core::provider::{Leaves, LeftOut, Provider};
+use dnsm_core::provider::{Leaves, LeftOut, Provider, Signing};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use zeroize::Zeroizing;
@@ -329,6 +329,20 @@ impl Provider for Cloudflare {
             return Err(format!("cloudflare edit dns_record: {} is proxied by Cloudflare — its time to live is Cloudflare's own (automatic); dnsm never touches the proxy", fqdn_dot(zone, &record.name)));
         }
         Ok(())
+    }
+
+    fn signing(&self, zone: &str) -> Result<Signing, String> {
+        let id = self.zone_id(zone)?;
+        let v = self.call("dnssec", "GET", &format!("/zones/{id}/dnssec"), None)?;
+        let r = &v["result"];
+        let state = r["status"].as_str().ok_or_else(|| format!("cloudflare dnssec {zone}: an answer without its status"))?;
+        // `pending`: signed already, the parent's DS is waited for
+        Ok(Signing { enabled: matches!(state, "active" | "pending"), state: state.to_string(), ds: r["ds"].as_str().filter(|d| !d.is_empty()).map(|d| vec![d.to_string()]).unwrap_or_default() })
+    }
+
+    fn set_signing(&self, zone: &str, on: bool) -> Result<(), String> {
+        let id = self.zone_id(zone)?;
+        self.call("dnssec", "PATCH", &format!("/zones/{id}/dnssec"), Some(&json!({"status": if on { "active" } else { "disabled" }}))).map(|_| ())
     }
 
     fn check_ttl(&self, ttl: u32) -> Result<(), String> {

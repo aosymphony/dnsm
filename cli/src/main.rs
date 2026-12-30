@@ -122,6 +122,7 @@ pub(crate) enum Output {
 pub(crate) enum ImportFrom {
     Provider,
     File,
+    Kubernetes,
 }
 
 /// Where an export reads from.
@@ -145,6 +146,25 @@ fn dry_run_help() -> &'static str {
 
 #[derive(Subcommand)]
 enum ListCmd {
+    /// The record sets of a routing policy at a zone's provider: which of several answers a client gets, by weight, failover, latency or place, with the health check (Route 53).
+    ///
+    /// Read only. SHARE is the part of the clients a weighted set answers.
+    /// Exit 0; 3 the provider is not read for policies.
+    #[command(after_long_help = "Examples:\n  aoex dnsm list steering --zone example.net\n  aoex dnsm list steering --zone example.net --name www --output json")]
+    Steering {
+        /// The zone (aomation.net).
+        #[arg(long, value_name = "ZONE", required = true)]
+        zone: String,
+        /// Only this name; empty = every one.
+        #[arg(long, value_name = "NAME", default_value = "")]
+        name: String,
+        /// The provider; empty = the zone's.
+        #[arg(long, value_name = "PROVIDER", default_value = "")]
+        provider: String,
+        /// text for a person, json for a program, yaml.
+        #[arg(long, value_enum, value_name = "OUTPUT", default_value = "text")]
+        output: Output,
+    },
     /// The zones the providers hold and the zones the configuration names: name, provider, kind, production, a desired-state file.
     ///
     /// Every configured provider is asked for the zones its login reaches
@@ -232,6 +252,23 @@ enum ShowCmd {
         /// Only this type; empty = every type.
         #[arg(long = "type", value_name = "TYPE", default_value = "")]
         rtype: String,
+        /// The provider; empty = the zone's.
+        #[arg(long, value_name = "PROVIDER", default_value = "")]
+        provider: String,
+        /// text for a person, json for a program, yaml.
+        #[arg(long, value_enum, value_name = "OUTPUT", default_value = "text")]
+        output: Output,
+    },
+    /// Whether the provider signs the zone (DNSSEC), in its own word, and the DS records it names for the parent. Read only.
+    ///
+    /// What the name servers answer and what the parent holds is `check
+    /// dnssec`. Exit 0; 3 the provider does not switch signing through its
+    /// interface, or the configuration does not hold.
+    #[command(after_long_help = "Examples:\n  aoex dnsm show signing --zone lab.example.net\n  aoex dnsm show signing --zone lab.example.net --output json")]
+    Signing {
+        /// The zone (aomation.net).
+        #[arg(long, value_name = "ZONE", required = true)]
+        zone: String,
         /// The provider; empty = the zone's.
         #[arg(long, value_name = "PROVIDER", default_value = "")]
         provider: String,
@@ -391,6 +428,42 @@ enum DeleteCmd {
 
 #[derive(Subcommand)]
 enum SetCmd {
+    /// The weight of one weighted record set: how many of the clients it answers, 0 = none — a dry run unless --dry-run false; four eyes for a production zone (Route 53).
+    ///
+    /// Everything else of the set stays as it is. Refused for the last set of
+    /// a name with a weight: when all are 0, every one answers again. Exit 0;
+    /// 1 the provider refused; 3 refused.
+    #[command(
+        after_long_help = "Examples:\n  aoex dnsm set weight --zone example.net --name www --type A --set-id fra1 --weight 0\n  aoex dnsm set weight --zone example.net --name www --type A --set-id fra1 --weight 50 --dry-run false"
+    )]
+    Weight {
+        /// The zone (aomation.net).
+        #[arg(long, value_name = "ZONE", required = true)]
+        zone: String,
+        /// The name (relative to the zone, @ the zone itself, or the full name).
+        #[arg(long, value_name = "NAME", required = true)]
+        name: String,
+        /// The type: A, AAAA, CNAME, ….
+        #[arg(long = "type", value_name = "TYPE", required = true)]
+        rtype: String,
+        /// Which of the sets of the name (list steering, SET).
+        #[arg(long = "set-id", value_name = "SET_ID", required = true)]
+        set_id: String,
+        /// 0 to 255; the share is the weight in the sum of the name's weights.
+        #[arg(long, value_name = "WEIGHT", required = true)]
+        weight: u32,
+        /// The provider; empty = the zone's.
+        #[arg(long, value_name = "PROVIDER", default_value = "")]
+        provider: String,
+        #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true", action = clap::ArgAction::Set, default_value_t = true, help = dry_run_help())]
+        dry_run: bool,
+        /// The id of the approval another account granted for exactly this change (its digest; a production zone); empty = none.
+        #[arg(long = "changes-approval", value_name = "CHANGES_APPROVAL", default_value = "")]
+        approval: String,
+        /// text for a person, json for a program, yaml.
+        #[arg(long, value_enum, value_name = "OUTPUT", default_value = "text")]
+        output: Output,
+    },
     /// A record set's time to live (every value of one name and type) — a dry run unless --dry-run false; four eyes for a production zone.
     ///
     /// Exit 0; 1 the provider refused; 3 refused (no such set: DNSM1020E).
@@ -410,6 +483,39 @@ enum SetCmd {
         /// The new time to live, seconds.
         #[arg(long, value_name = "TTL", required = true)]
         ttl: u32,
+        /// The provider; empty = the zone's.
+        #[arg(long, value_name = "PROVIDER", default_value = "")]
+        provider: String,
+        #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true", action = clap::ArgAction::Set, default_value_t = true, help = dry_run_help())]
+        dry_run: bool,
+        /// The id of the approval another account granted for exactly this change (its digest; a production zone); empty = none.
+        #[arg(long = "changes-approval", value_name = "CHANGES_APPROVAL", default_value = "")]
+        approval: String,
+        /// text for a person, json for a program, yaml.
+        #[arg(long, value_enum, value_name = "OUTPUT", default_value = "text")]
+        output: Output,
+    },
+    /// The signing of a zone (DNSSEC) switched on or off at its provider, with keys the provider makes and keeps — a dry run unless --dry-run false; four eyes for a production zone.
+    ///
+    /// On: the zone is signed; the DS record is then to be put at the
+    /// parent (`check dnssec` names it). Off: refused while the parent still
+    /// holds a DS record, or when the parent could not be asked: every
+    /// validating resolver would refuse the zone's answers. PowerDNS,
+    /// Cloudflare, Google and Azure; the others say why not. Exit 0; 1 the
+    /// provider refused; 3 refused.
+    #[command(
+        after_long_help = "Examples:\n  aoex dnsm set signing --zone lab.example.net --enabled true\n  aoex dnsm set signing --zone lab.example.net --enabled false --dry-run false"
+    )]
+    Signing {
+        /// The zone (aomation.net).
+        #[arg(long, value_name = "ZONE", required = true)]
+        zone: String,
+        /// true: the provider signs the zone; false: it stops signing it.
+        #[arg(long, value_name = "ENABLED", action = clap::ArgAction::Set, required = true)]
+        enabled: bool,
+        /// The parent zone's servers asked for the DS record before the signing ends, host or host:port, with a comma between; empty = the parent zone's NS records.
+        #[arg(long = "parent-nameservers", value_name = "PARENT_NAMESERVERS", default_value = "")]
+        parent_nameservers: String,
         /// The provider; empty = the zone's.
         #[arg(long, value_name = "PROVIDER", default_value = "")]
         provider: String,
@@ -546,24 +652,33 @@ enum ImportCmd {
     /// The file names every record set as it is (prune false, cert's
     /// `_acme-challenge` names kept): a plan right after says nothing to
     /// change. A file there already is never overwritten (DNSM1017E). The
-    /// types dnsm does not manage are left out and counted. --dry-run:
+    /// types dnsm does not manage are left out and counted. --from
+    /// kubernetes writes the names of a cluster's objects into a file of
+    /// their own beside it, again and again: a name whose object is gone is
+    /// removed by the next apply zone. --dry-run:
     /// the file printed, nothing written. Exit 0; 3 refused.
     #[command(
-        after_long_help = "Examples:\n  aoex dnsm import zone --zone aomation.net\n  aoex dnsm import zone --zone lab.example.net --from file --file lab.zone\n  aoex dnsm import zone --zone aomation.net --dry-run true"
+        after_long_help = "Examples:\n  aoex dnsm import zone --zone aomation.net\n  aoex dnsm import zone --zone lab.example.net --from file --file lab.zone\n  aoex dnsm import zone --zone aomation.net --from kubernetes --cluster okd1 --file objects.json\n  aoex dnsm import zone --zone aomation.net --dry-run true"
     )]
     Zone {
         /// The zone (aomation.net).
         #[arg(long, value_name = "ZONE", required = true)]
         zone: String,
-        /// What the records are read from: provider (the zone's provider), file (a zone file, --file).
+        /// What the records are read from: provider (the zone's provider), file (a zone file, --file), kubernetes (the objects of a cluster as JSON, --file).
         #[arg(long, value_enum, value_name = "FROM", default_value = "provider")]
         from: ImportFrom,
-        /// The zone file (with --from file); empty = none (--from provider reads the provider).
+        /// The zone file, or the cluster's Ingresses, Routes, Gateways and Services as its API answers them (JSON; - = standard input); empty = none (--from provider reads the provider).
         #[arg(value_hint = clap::ValueHint::AnyPath, long, value_name = "FILE", default_value = "")]
         file: String,
         /// The provider; empty = the zone's.
         #[arg(long, value_name = "PROVIDER", default_value = "")]
         provider: String,
+        /// The cluster the objects are of (with --from kubernetes): each cluster has its own file.
+        #[arg(long, value_name = "CLUSTER", default_value = "default")]
+        cluster: String,
+        /// true = an answer without any object counts (with --from kubernetes): every name of the cluster goes.
+        #[arg(long = "allow-empty", value_name = "ALLOW_EMPTY", num_args = 0..=1, default_missing_value = "true", action = clap::ArgAction::Set, default_value_t = false)]
+        allow_empty: bool,
         /// true = print the file, write nothing.
         #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true", action = clap::ArgAction::Set, default_value_t = false)]
         dry_run: bool,
@@ -666,13 +781,17 @@ fn run(cli: Cli) -> Result<ExitCode, ops::Fail> {
         Top::Set { cmd: SetCmd::Ttl { zone, name, rtype, ttl, provider, dry_run, approval, output } } => {
             one_change(&env, OneChange::SetTtl { ttl }, &zone, &name, &rtype, &provider, dry_run, &approval, output)
         }
+        Top::Show { cmd: ShowCmd::Signing { zone, provider, output } } => show_signing(&env, &zone, &provider, output),
+        Top::List { cmd: ListCmd::Steering { zone, name, provider, output } } => list_steering(&env, &zone, &name, &provider, output),
+        Top::Set { cmd: SetCmd::Weight { zone, name, rtype, set_id, weight, provider, dry_run, approval, output } } => set_weight(&env, &zone, &name, &rtype, &set_id, weight, &provider, dry_run, &approval, output),
+        Top::Set { cmd: SetCmd::Signing { zone, enabled, parent_nameservers, provider, dry_run, approval, output } } => set_signing(&env, &zone, enabled, &parent_nameservers, &provider, dry_run, &approval, output),
         Top::Check { cmd: CheckCmd::Record { zone, name, rtype, value, wait_for, nameservers, provider, output } } => {
             check_record(&env, &zone, &name, &rtype, &value, wait_for, &nameservers, &provider, output)
         }
         Top::Check { cmd: CheckCmd::Zone { zone, file, wait_for, nameservers, output } } => check_zone(&env, &zone, &file, wait_for, &nameservers, output),
         Top::Check { cmd: CheckCmd::Drift { zone, notify, output } } => check_drift(&env, &zone, notify, output),
         Top::Check { cmd: CheckCmd::Dnssec { zone, nameservers, parent_nameservers, output } } => check_dnssec(&env, &zone, &nameservers, &parent_nameservers, output),
-        Top::Import { cmd: ImportCmd::Zone { zone, from, file, provider, dry_run, output } } => import_zone(&env, &zone, from, &file, &provider, dry_run, output),
+        Top::Import { cmd: ImportCmd::Zone { zone, from, file, provider, cluster, allow_empty, dry_run, output } } => import_zone(&env, &zone, from, &file, &provider, Cluster { name: &cluster, allow_empty }, dry_run, output),
         Top::Export { cmd: ExportCmd::Zone { zone, from, format, file, provider } } => export_zone(&env, &zone, from, format, &file, &provider),
         Top::GenMan { out } => gen_man(&out).map(|_| ExitCode::SUCCESS).map_err(|e| Fail(3, e)),
         Top::GenSpecsCli { out } => gen_specs_cli(&out).map(|_| ExitCode::SUCCESS).map_err(|e| Fail(3, e)),

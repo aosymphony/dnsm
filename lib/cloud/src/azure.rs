@@ -20,7 +20,7 @@
 //! seconds and says nothing about it: `zone_updated` cannot say.
 
 use dnsm_core::model::{canon_value, rel_name, RType, Record, ZoneInfo};
-use dnsm_core::provider::{Leaves, LeftOut, Provider};
+use dnsm_core::provider::{Leaves, LeftOut, Provider, Signing};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::Mutex;
@@ -41,6 +41,8 @@ fn default_retries() -> u32 {
 
 /// The api-version spoken.
 pub const API_VERSION: &str = "2018-05-01";
+/// The first version of the API with the signing of a zone (`dnssecConfigs`).
+pub const DNSSEC_API_VERSION: &str = "2023-07-01-preview";
 /// The scope asked for (Azure Resource Manager).
 pub const SCOPE: &str = "https://management.azure.com/.default";
 
@@ -353,6 +355,11 @@ impl Azure {
         Ok(out)
     }
 
+    /// The zone's one DNSSEC configuration (there = signed).
+    fn dnssec_url(&self, zone: &str) -> String {
+        format!("{}/{}/dnssecConfigs/default?api-version={DNSSEC_API_VERSION}", self.zones_url, enc(zone))
+    }
+
     fn set_url(&self, zone: &str, name: &str, t: RType) -> String {
         format!("{}/{}/{}/{}?api-version={API_VERSION}", self.zones_url, enc(zone), t.word(), enc(name))
     }
@@ -440,6 +447,35 @@ impl Provider for Azure {
     fn remove(&self, zone: &str, record: &Record) -> Result<(), String> {
         crate::writes("azure", record.rtype)?;
         sets::remove(self, zone, record)
+    }
+
+    fn signing(&self, zone: &str) -> Result<Signing, String> {
+        let rep = self.send("dnssecConfigs", "GET", &self.dnssec_url(zone), None)?;
+        if rep.status == 404 && !rep.body.contains("ParentResourceNotFound") && !rep.body.contains("ResourceGroupNotFound") {
+            return Ok(Signing { enabled: false, state: "off".into(), ds: Vec::new() });
+        }
+        if !rep.ok() {
+            return Err(self.refusal("dnssecConfigs", &rep));
+        }
+        let v = rep.json();
+        let state = v["properties"]["provisioningState"].as_str().unwrap_or("Succeeded").to_string();
+        let mut ds = Vec::new();
+        for k in v["properties"]["signingKeys"].as_array().into_iter().flatten() {
+            for d in k["delegationSignerInfo"].as_array().into_iter().flatten() {
+                ds.extend(d["record"].as_str().filter(|r| !r.is_empty()).map(String::from));
+            }
+        }
+        ds.sort();
+        Ok(Signing { enabled: !matches!(state.as_str(), "Failed" | "Canceled" | "Deleting"), state, ds })
+    }
+
+    fn set_signing(&self, zone: &str, on: bool) -> Result<(), String> {
+        let url = self.dnssec_url(zone);
+        if on {
+            self.call("put dnssecConfigs", "PUT", &url, Some(&json!({}))).map(|_| ())
+        } else {
+            self.call("delete dnssecConfigs", "DELETE", &url, None).map(|_| ())
+        }
     }
 
     fn set_ttl(&self, zone: &str, record: &Record, ttl: u32) -> Result<(), String> {

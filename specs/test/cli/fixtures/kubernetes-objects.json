@@ -1,0 +1,78 @@
+{
+ "kind": "List",
+ "apiVersion": "v1",
+ "metadata": {
+  "resourceVersion": ""
+ },
+ "items": [
+  {
+   "kind": "Ingress",
+   "apiVersion": "networking.k8s.io/v1",
+   "metadata": {
+    "namespace": "shop",
+    "name": "web"
+   },
+   "spec": {
+    "rules": [
+     {
+      "host": "shop.example.net"
+     },
+     {
+      "host": "wiki.example.net"
+     }
+    ]
+   },
+   "status": {
+    "loadBalancer": {
+     "ingress": [
+      {
+       "ip": "192.0.2.10"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "kind": "Route",
+   "apiVersion": "route.openshift.io/v1",
+   "metadata": {
+    "namespace": "ops",
+    "name": "console"
+   },
+   "spec": {
+    "host": "console.example.net"
+   },
+   "status": {
+    "ingress": [
+     {
+      "host": "console.example.net",
+      "routerCanonicalHostname": "router.apps.example.net",
+      "conditions": [
+       {
+        "type": "Admitted",
+        "status": "True"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "Service",
+   "apiVersion": "v1",
+   "metadata": {
+    "namespace": "mq",
+    "name": "broker",
+    "annotations": {
+     "external-dns.alpha.kubernetes.io/hostname": "mq.example.net"
+    }
+   },
+   "spec": {
+    "type": "LoadBalancer"
+   },
+   "status": {
+    "loadBalancer": {}
+   }
+  }
+ ]
+}
