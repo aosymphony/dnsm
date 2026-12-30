@@ -5,6 +5,7 @@
 name: list zones
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   The zones the providers hold and the zones the configuration names: name, provider, kind, production, a desired-state file
 runner: shell

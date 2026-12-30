@@ -5,6 +5,7 @@
 name: show record
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   One name's records at the provider (every type, or one), and what the desired-state file says of them
 runner: shell

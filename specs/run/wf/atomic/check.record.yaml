@@ -5,6 +5,7 @@
 name: check record
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   What each authoritative server of the zone answers for one name and type, against what should be there — waited for up to --wait-for seconds
 runner: shell

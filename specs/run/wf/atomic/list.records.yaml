@@ -5,6 +5,7 @@
 name: list records
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   A zone's records at its provider: name, ttl, type, value — the types dnsm manages (A, AAAA, CNAME, TXT, MX, CAA, SRV, NS, PTR, HTTPS, SVCB, TLSA, SSHFP, NAPTR, DS, ALIAS)
 runner: shell

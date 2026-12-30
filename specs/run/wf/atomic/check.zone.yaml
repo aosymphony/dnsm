@@ -5,6 +5,7 @@
 name: check zone
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   Every record set of the zone's desired-state file asked of every authoritative server — waited for up to --wait-for seconds
 runner: shell

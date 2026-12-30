@@ -5,6 +5,7 @@
 name: list providers
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   The provider kinds dnsm knows (cloudns live; rfc2136, powerdns, infoblox, route53, azure, google and cloudflare built) and the providers dnsm.yaml configures
 runner: shell

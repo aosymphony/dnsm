@@ -5,6 +5,7 @@
 name: check dnssec
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   The zone's DNSSEC: its keys as every authoritative server answers them, whether each signs, the parent's DS — and whether the chain holds
 runner: shell

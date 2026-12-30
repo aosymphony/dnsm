@@ -5,6 +5,7 @@
 name: list audit
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   Every change dnsm made at a provider, newest first: when, who, zone, change, digest, approval, outcome — and whether the audit's chain is whole
 runner: shell

@@ -5,6 +5,7 @@
 name: plan zone
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   The zone's desired-state file against what its provider holds: every change apply would make, in its order, and their digest
 runner: shell

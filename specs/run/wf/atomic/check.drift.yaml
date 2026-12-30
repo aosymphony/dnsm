@@ -5,6 +5,7 @@
 name: check drift
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   Every zone with a desired-state file planned against its provider: a zone whose provider differs has DRIFTED — told through the notifier (ntfr)
 runner: shell
