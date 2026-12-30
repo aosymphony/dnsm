@@ -91,7 +91,7 @@ The rule and the table: ao `docs/md/commands.md`, "The command groups".
 - `apply`, `add`, `remove`, `set ttl` change a provider: a dry run unless `--dry-run false`; four eyes for a production zone (`--changes-approval`); every change an audit line.
 - `import zone` writes one local file (the desired state); `--dry-run` prints it.
 - Every command takes `--output text | json | yaml` (default text).
-- Exit: 0 · 1 a check that does not match, a change that failed · 2 usage · 3 refused (the configuration, a file, the provider, four eyes, a conflict).
+- Exit: 0 · 1 a check that does not match, a change that failed, a list with a part missing · 2 usage · 3 refused (the configuration, a file, the provider, four eyes, a conflict).
 
 ## list zones
 

@@ -50,6 +50,7 @@ Jeder Eintrag wird in einer Form gehalten, gleich von welchem Provider oder aus 
 - Sie nennt die Zone, optional ihren Provider und ihr Produktions-Flag, eine Standard-TTL, `prune`, `keep` und die Einträge – `value:` einen, `values:` mehrere.
 - Ein Eintragssatz, den die Datei nennt, ist VERWALTET: Er erhält genau die Werte und die TTL der Datei.
 - Ein Satz, den die Datei nicht nennt, wird GELASSEN – entfernt nur mit `prune: true`, und dann nie ein Name, der auf `keep` passt (Standard `_acme-challenge*`: die dns-01-Einträge von cert), noch der eigene NS-Satz der Zone.
+- `prune: true` ohne einen Eintrag wird abgewiesen, für die Datei und für jeden Provider: Es würde dort jeden Eintrag entfernen.
 - Geprüft, bevor irgendetwas geplant wird: Ein CNAME steht allein an seinem Namen und nie an der Zone selbst; die Werte eines Satzes teilen eine TTL; ein Wert wird einmal genannt.
 - Ein Eintrag kann eine `view:` nennen – gehalten nur von den Zielen, die diese Sicht bedienen; einen Eintrag ohne sie hält jedes Ziel. Die Regeln oben gelten je Sicht (die gemeinsamen Einträge und die eigenen der Sicht).
 - `import zone` schreibt die Datei aus dem, was der Provider hält (ein Plan direkt danach meldet nichts zu ändern), oder aus einer BIND-Zonendatei; eine bereits vorhandene Datei wird nie überschrieben.
@@ -58,19 +59,22 @@ Jeder Eintrag wird in einer Form gehalten, gleich von welchem Provider oder aus 
 
 - Die Einträge des Providers werden gelesen, die der Datei Satz für Satz verglichen: Ein fehlender Wert ist ein ADD, ein Wert, den die Datei nicht nennt, ein REMOVE, eine abweichende TTL ein SET-TTL.
 - DIE REIHENFOLGE sorgt dafür, dass jeder Name beantwortet wird und die Prüfungen jedes Servers erfüllt sind, während die Änderungen eine nach der anderen eingehen:
-  1. ein CNAME, der wegfällt – ein CNAME steht allein, sein Name ist dann frei;
+  1. ein CNAME, der wegfällt, und die anderen Einträge eines Namens, der ein CNAME wird – ein CNAME steht allein, sein Name muss frei sein (ein Server kann die Änderung annehmen und den CNAME weglassen);
   2. die hinzugefügten Adressen (A, AAAA) – ein danach hinzugefügter MX, SRV oder CNAME darf auf sie zeigen (BIND weist einen MX auf einen Namen in der Zone ohne Adresse ab);
   3. jede andere Hinzufügung;
   4. die TTLs;
   5. das Entfernen der anderen Einträge;
   6. die entfernten Adressen, zuletzt – nichts zeigt mehr auf sie.
 - Eine Änderung, die einen CNAME neben anderen Einträgen ließe, ist ein KONFLIKT: Der Plan sagt es, apply weist den ganzen Plan ab.
+- Ein Satz, den der Provider in einer Form hält, die dnsm nicht ändert – ein Alias, eine Routing-Richtlinie, ein nicht lesbarer Wert –, fehlt in jeder Liste und wird genannt (DNSM1035W); eine Änderung an ihm oder ein CNAME neben ihm ist ein KONFLIKT. Ein solcher Eintrag verbirgt die anderen nicht.
+- Eine unterwegs abgeschnittene Antwort oder eine ohne ihre Liste der Einträge ist ein Fehler, nie eine leere Zone.
 - DER DIGEST: 12 Hex-Ziffern SHA-256 über die Zone und die Änderungszeilen – derselbe Plan, derselbe Digest; ein anderer Plan, ein anderer.
 
 ## Eine Zone bei mehreren Providern, und ihre Sichten
 
 - Der Eintrag einer Zone in dnsm.yaml kann `mirrors:` nennen (Provider, die dieselben Einträge halten wie der primäre: ein zweiter Provider, ein Secondary bei einem anderen Dienst) und `views:` (der Name einer Sicht → ihr Provider; Split Horizon: die internen Antworten beim internen Server); der primäre und seine Spiegel bedienen die `view:` der Zone (Standard `default`).
 - Jedes Ziel wird gegen seine Sicht des Sollzustands geplant; `plan zone` nennt jeden Plan (DNSM1004I) und einen Digest über alle (DNSM1034I) – eine Genehmigung deckt genau diese Änderungen bei genau diesen Providern.
+- Ein Provider erhält nur die gemeinsamen Einträge und die der Sicht, die er bedient, auch wenn er der einzige der Zone ist; `list records`, `show record`, `check record`, `check zone` und `export zone` vergleichen mit dieser Sicht. Eine Sicht, die kein Provider bedient, wird abgewiesen.
 - `apply zone` führt sie Ziel für Ziel aus (den primären zuerst), jede Änderung eine Audit-Zeile, die ihren Provider nennt; ein Konflikt in einem der Pläne weist alle ab.
 - `--provider` nennt ein Ziel: Nur dieses wird geplant, angewendet, gelistet.
 - `create record`, `delete record` und `set ttl` werden bei einer Zone mit mehreren Zielen abgewiesen, außer `--provider` nennt eines: Ein Eintrag, der bei einem Provider geändert wird, lässt die anderen zurück – die Sollzustandsdatei und `apply zone` ändern sie alle.
@@ -80,7 +84,7 @@ Jeder Eintrag wird in einer Form gehalten, gleich von welchem Provider oder aus 
 - `check drift` plant jede Zone mit einer Sollzustandsdatei (jedes Ziel): Eine Zone, deren Provider von ihrer Datei abweichen, hat eine DRIFT (DNSM1030W, Exit 1); geändert wird nichts.
 - Es läuft nach einem Zeitplan als seine Karte: `aoex wfen define schedule --schedule dns-drift --calendar 'every 1h'`, dann `aoex wfen schedule map assign --family dnsm --command 'check drift' --schedule dns-drift`.
 - Drift wird über den Benachrichtiger gemeldet (Familie ntfr, `aoex ntfr send`): das Ereignis `dnsm.zone.drift` (Warnung; die Zone als Label, die Änderungen und der Digest im Text, ein Alarm je Zone über ihren Dedup-Schlüssel) und, beim ersten Lauf, bei dem die Zone wieder ihrer Datei entspricht, `dnsm.zone.drift.resolved`; was gemeldet wurde, steht in `$AO_DATA/dnsm/drift.json`. `--notify false` meldet niemandem etwas.
-- Eine Zone, deren Provider nicht gelesen werden kann, wird genannt und gezählt (Exit 1), nie als Drift.
+- Eine Zone, deren Provider oder deren Datei nicht gelesen werden kann, wird genannt und gezählt (Exit 1), nie als Drift.
 
 ## Anwenden, nach dem Vier-Augen-Prinzip
 
@@ -92,7 +96,10 @@ Jeder Eintrag wird in einer Form gehalten, gleich von welchem Provider oder aus 
 - Eine Zone mit `production: false` fragt niemanden nach dem Vier-Augen-Prinzip.
 - DAS RECHT AN DER ZONE: Jede Änderung einer Zone (Produktion oder nicht) fragt die Kontenebene, ob der Aufrufer die Berechtigung `change` am Objekt der Zone `ao:dnsm:zone:<zone>` hält – `aoex usrm check access --account <caller> --permission change --on ao:dnsm:zone:<zone>` – neben dem Recht am Kommando, das der Router prüft. Eine Erteilung auf `ao` oder `ao:dnsm` deckt jede Zone; ein Verbot auf `ao:dnsm:zone:aomation.net` oder eine Rolle, die nur auf `ao:dnsm:zone:lab.*` erteilt ist, begrenzt ein Konto auf seine Zonen. Abgewiesen: DNSM1028E nennt das Objekt und wie ein Administrator es erteilt; gesendet wird nichts. Die Einstellung `dnsm.zones.rights` auf off überlässt es dem Recht am Kommando.
 - Die Änderungen werden eine nach der anderen gemacht; eine Änderung, die fehlschlägt, stoppt das Anwenden dort (Exit 1) – die gemachten bleiben, jede im Audit.
-- Danach wird die Zone erneut geplant; was noch abweicht, wird gemeldet (DNSM1011W).
+- Danach wird jedes geänderte Ziel erneut gelesen und geplant: Was noch abweicht, wird gemeldet (DNSM1011W), eine Zone, die nicht erneut gelesen werden kann, ebenso (DNSM1036E); beides endet mit Exit 1.
+- Eine Änderung einer Zone zur selben Zeit auf einem Knoten (`$AO_DATA/dnsm/locks/<zone>.lock`). Gegen Änderungen von anderswo: Route 53 erhält den gelesenen und den neuen Satz in einem Auftrag, Azure DNS den etag, Google Cloud DNS den alten Satz als Löschung – jeder weist ab, wenn der Satz sich inzwischen geändert hat; PowerDNS hat keine solche Bedingung, der Satz wird direkt vor dem Schreiben gelesen.
+- Eine Änderung wird nur gemacht, wenn das Audit geschrieben werden kann; kann ihre Zeile nicht geschrieben werden, stoppt das Anwenden (Exit 1).
+- `delete record` ohne `--value` entfernt nie die eigenen Nameserver der Zone.
 
 ## Das Audit
 
