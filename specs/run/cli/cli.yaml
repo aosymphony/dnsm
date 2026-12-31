@@ -646,8 +646,10 @@ commands:
           `_acme-challenge` names kept): a plan right after says nothing
           to change. A file there already is never overwritten
           (DNSM1017E). The types dnsm does not manage are left out and
-          counted. --dry-run: the file printed, nothing written. Exit 0; 3
-          refused.
+          counted. --from kubernetes writes the names of a cluster's
+          objects into a file of their own beside it, again and again: a
+          name whose object is gone is removed by the next apply zone.
+          --dry-run: the file printed, nothing written. Exit 0; 3 refused.
         parameters:
           zone:
             help: |-
@@ -658,17 +660,21 @@ commands:
           from:
             help: |-
               What the records are read from: provider (the zone's
-              provider), file (a zone file, --file)
+              provider), file (a zone file, --file), kubernetes (the
+              objects of a cluster as JSON, --file)
             type: enum
             value: FROM
             default: provider
             possible_values:
             - provider
             - file
+            - kubernetes
           file:
             help: |-
-              The zone file (with --from file); empty = none (--from
-              provider reads the provider)
+              The zone file, or the cluster's Ingresses, Routes,
+              Gateways and Services as its API answers them (JSON; - =
+              standard input); empty = none (--from provider reads the
+              provider)
             type: path
             value: FILE
             default: ''
@@ -678,6 +684,23 @@ commands:
             type: string
             value: PROVIDER
             default: ''
+          cluster:
+            help: |-
+              The cluster the objects are of (with --from kubernetes):
+              each cluster has its own file
+            type: string
+            value: CLUSTER
+            default: default
+          allow-empty:
+            help: |-
+              true = an answer without any object counts (with --from
+              kubernetes): every name of the cluster goes
+            type: enum
+            value: ALLOW_EMPTY
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
           dry-run:
             help: |-
               true = print the file, write nothing
@@ -969,16 +992,20 @@ commands:
             value: COMMAND
             required: true
             possible_values:
+            - list steering
             - list zones
             - list records
             - list providers
             - list audit
             - show record
+            - show signing
             - plan zone
             - apply zone
             - create record
             - delete record
+            - set weight
             - set ttl
+            - set signing
             - check record
             - check zone
             - check dnssec
@@ -1119,6 +1146,8 @@ commands:
             - from
             - file
             - provider
+            - cluster
+            - allow-empty
             - output
           list audit:
             about: |-
@@ -1146,6 +1175,15 @@ commands:
             - type
             - provider
             - output
+          list steering:
+            about: |-
+              The record sets of a routing policy at a zone's provider: which
+              of several answers a client gets, by weight, failover, latency
+              or place, with the health check (Route 53)
+            parameters:
+            - zone
+            - provider
+            - output
           list zones:
             about: |-
               The zones the providers hold and the zones the configuration
@@ -1164,6 +1202,18 @@ commands:
             - output
           set policy:
             about: Set a parameter policy as its next version
+          set signing:
+            about: |-
+              The signing of a zone (DNSSEC) switched on or off at its
+              provider, with keys the provider makes and keeps — a dry run
+              unless --dry-run false; four eyes for a production zone
+            parameters:
+            - zone
+            - enabled
+            - parent-nameservers
+            - provider
+            - changes-approval
+            - output
           set ttl:
             about: |-
               A record set's time to live (every value of one name and type)
@@ -1176,6 +1226,19 @@ commands:
             - provider
             - changes-approval
             - output
+          set weight:
+            about: |-
+              The weight of one weighted record set: how many of the clients
+              it answers, 0 = none — a dry run unless --dry-run false; four
+              eyes for a production zone (Route 53)
+            parameters:
+            - zone
+            - type
+            - set-id
+            - weight
+            - provider
+            - changes-approval
+            - output
           show record:
             about: |-
               One name's records at the provider (every type, or one), and
@@ -1183,6 +1246,14 @@ commands:
             parameters:
             - zone
             - type
+            - provider
+            - output
+          show signing:
+            about: |-
+              Whether the provider signs the zone (DNSSEC), in its own word,
+              and the DS records it names for the parent. Read only
+            parameters:
+            - zone
             - provider
             - output
       signing:

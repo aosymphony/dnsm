@@ -16,8 +16,14 @@ Print help
 aoex\-dnsm\-set\-policy(1)
 Set a parameter policy as its next version
 .TP
+aoex\-dnsm\-set\-weight(1)
+The weight of one weighted record set: how many of the clients it answers, 0 = none — a dry run unless \-\-dry\-run false; four eyes for a production zone (Route 53)
+.TP
 aoex\-dnsm\-set\-ttl(1)
 A record set\*(Aqs time to live (every value of one name and type) — a dry run unless \-\-dry\-run false; four eyes for a production zone
+.TP
+aoex\-dnsm\-set\-signing(1)
+The signing of a zone (DNSSEC) switched on or off at its provider, with keys the provider makes and keeps — a dry run unless \-\-dry\-run false; four eyes for a production zone
 .TP
 aoex\-dnsm\-set\-help(1)
 Print this message or the help of the given subcommand(s)

@@ -1,0 +1,72 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-dnsm-set-signing 1  "aoex-dnsm-set-signing " 
+.SH NAME
+aoex\-dnsm\-set\-signing \- The signing of a zone (DNSSEC) switched on or off at its provider, with keys the provider makes and keeps — a dry run unless \-\-dry\-run false; four eyes for a production zone
+.SH SYNOPSIS
+\fBaoex\-dnsm\-set\-signing\fR <\fB\-\-zone\fR> <\fB\-\-enabled\fR> [\fB\-\-parent\-nameservers\fR] [\fB\-\-provider\fR] [\fB\-\-dry\-run\fR] [\fB\-\-changes\-approval\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+The signing of a zone (DNSSEC) switched on or off at its provider, with keys the provider makes and keeps — a dry run unless \-\-dry\-run false; four eyes for a production zone.
+.PP
+On: the zone is signed; the DS record is then to be put at the parent (`check dnssec` names it). Off: refused while the parent still holds a DS record, or when the parent could not be asked: every validating resolver would refuse the zone\*(Aqs answers. PowerDNS, Cloudflare, Google and Azure; the others say why not. Exit 0; 1 the provider refused; 3 refused.
+.SH OPTIONS
+.TP
+\fB\-\-zone\fR \fI<ZONE>\fR
+The zone (aomation.net)
+.TP
+\fB\-\-enabled\fR \fI<ENABLED>\fR
+true: the provider signs the zone; false: it stops signing it
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
+.TP
+\fB\-\-parent\-nameservers\fR \fI<PARENT_NAMESERVERS>\fR [default: ]
+The parent zone\*(Aqs servers asked for the DS record before the signing ends, host or host:port, with a comma between; empty = the parent zone\*(Aqs NS records
+.TP
+\fB\-\-provider\fR \fI<PROVIDER>\fR [default: ]
+The provider; empty = the zone\*(Aqs
+.TP
+\fB\-\-dry\-run\fR [\fI<DRY_RUN>\fR] [default: true]
+true (the default) = plan and say what would change, change nothing; false = make the change
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
+.TP
+\fB\-\-changes\-approval\fR \fI<CHANGES_APPROVAL>\fR [default: ]
+The id of the approval another account granted for exactly this change (its digest; a production zone); empty = none
+.TP
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+text for a person, json for a program, yaml
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.IP \(bu 2
+yaml
+.RE
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.SH EXTRA
+Examples:
+  aoex dnsm set signing \-\-zone lab.example.net \-\-enabled true
+  aoex dnsm set signing \-\-zone lab.example.net \-\-enabled false \-\-dry\-run false

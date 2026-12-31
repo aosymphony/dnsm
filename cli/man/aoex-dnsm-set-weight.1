@@ -1,0 +1,68 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-dnsm-set-weight 1  "aoex-dnsm-set-weight " 
+.SH NAME
+aoex\-dnsm\-set\-weight \- The weight of one weighted record set: how many of the clients it answers, 0 = none — a dry run unless \-\-dry\-run false; four eyes for a production zone (Route 53)
+.SH SYNOPSIS
+\fBaoex\-dnsm\-set\-weight\fR <\fB\-\-zone\fR> <\fB\-\-name\fR> <\fB\-\-type\fR> <\fB\-\-set\-id\fR> <\fB\-\-weight\fR> [\fB\-\-provider\fR] [\fB\-\-dry\-run\fR] [\fB\-\-changes\-approval\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+The weight of one weighted record set: how many of the clients it answers, 0 = none — a dry run unless \-\-dry\-run false; four eyes for a production zone (Route 53).
+.PP
+Everything else of the set stays as it is. Refused for the last set of a name with a weight: when all are 0, every one answers again. Exit 0; 1 the provider refused; 3 refused.
+.SH OPTIONS
+.TP
+\fB\-\-zone\fR \fI<ZONE>\fR
+The zone (aomation.net)
+.TP
+\fB\-\-name\fR \fI<NAME>\fR
+The name (relative to the zone, @ the zone itself, or the full name)
+.TP
+\fB\-\-type\fR \fI<TYPE>\fR
+The type: A, AAAA, CNAME, …
+.TP
+\fB\-\-set\-id\fR \fI<SET_ID>\fR
+Which of the sets of the name (list steering, SET)
+.TP
+\fB\-\-weight\fR \fI<WEIGHT>\fR
+0 to 255; the share is the weight in the sum of the name\*(Aqs weights
+.TP
+\fB\-\-provider\fR \fI<PROVIDER>\fR [default: ]
+The provider; empty = the zone\*(Aqs
+.TP
+\fB\-\-dry\-run\fR [\fI<DRY_RUN>\fR] [default: true]
+true (the default) = plan and say what would change, change nothing; false = make the change
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
+.TP
+\fB\-\-changes\-approval\fR \fI<CHANGES_APPROVAL>\fR [default: ]
+The id of the approval another account granted for exactly this change (its digest; a production zone); empty = none
+.TP
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+text for a person, json for a program, yaml
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.IP \(bu 2
+yaml
+.RE
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.SH EXTRA
+Examples:
+  aoex dnsm set weight \-\-zone example.net \-\-name www \-\-type A \-\-set\-id fra1 \-\-weight 0
+  aoex dnsm set weight \-\-zone example.net \-\-name www \-\-type A \-\-set\-id fra1 \-\-weight 50 \-\-dry\-run false

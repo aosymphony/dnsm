@@ -4,18 +4,18 @@
 .SH NAME
 aoex\-dnsm\-import\-zone \- The zone\*(Aqs desired\-state file (`$AO_HOME/config/dnsm/zones/<zone>.yaml`) written from what its provider holds, or from a zone file
 .SH SYNOPSIS
-\fBaoex\-dnsm\-import\-zone\fR <\fB\-\-zone\fR> [\fB\-\-from\fR] [\fB\-\-file\fR] [\fB\-\-provider\fR] [\fB\-\-dry\-run\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+\fBaoex\-dnsm\-import\-zone\fR <\fB\-\-zone\fR> [\fB\-\-from\fR] [\fB\-\-file\fR] [\fB\-\-provider\fR] [\fB\-\-cluster\fR] [\fB\-\-allow\-empty\fR] [\fB\-\-dry\-run\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 The zone\*(Aqs desired\-state file (`$AO_HOME/config/dnsm/zones/<zone>.yaml`) written from what its provider holds, or from a zone file.
 .PP
-The file names every record set as it is (prune false, cert\*(Aqs `_acme\-challenge` names kept): a plan right after says nothing to change. A file there already is never overwritten (DNSM1017E). The types dnsm does not manage are left out and counted. \-\-dry\-run: the file printed, nothing written. Exit 0; 3 refused.
+The file names every record set as it is (prune false, cert\*(Aqs `_acme\-challenge` names kept): a plan right after says nothing to change. A file there already is never overwritten (DNSM1017E). The types dnsm does not manage are left out and counted. \-\-from kubernetes writes the names of a cluster\*(Aqs objects into a file of their own beside it, again and again: a name whose object is gone is removed by the next apply zone. \-\-dry\-run: the file printed, nothing written. Exit 0; 3 refused.
 .SH OPTIONS
 .TP
 \fB\-\-zone\fR \fI<ZONE>\fR
 The zone (aomation.net)
 .TP
 \fB\-\-from\fR \fI<FROM>\fR [default: provider]
-What the records are read from: provider (the zone\*(Aqs provider), file (a zone file, \-\-file)
+What the records are read from: provider (the zone\*(Aqs provider), file (a zone file, \-\-file), kubernetes (the objects of a cluster as JSON, \-\-file)
 .br
 
 .br
@@ -25,13 +25,31 @@ What the records are read from: provider (the zone\*(Aqs provider), file (a zone
 provider
 .IP \(bu 2
 file
+.IP \(bu 2
+kubernetes
 .RE
 .TP
 \fB\-\-file\fR \fI<FILE>\fR [default: ]
-The zone file (with \-\-from file); empty = none (\-\-from provider reads the provider)
+The zone file, or the cluster\*(Aqs Ingresses, Routes, Gateways and Services as its API answers them (JSON; \- = standard input); empty = none (\-\-from provider reads the provider)
 .TP
 \fB\-\-provider\fR \fI<PROVIDER>\fR [default: ]
 The provider; empty = the zone\*(Aqs
+.TP
+\fB\-\-cluster\fR \fI<CLUSTER>\fR [default: default]
+The cluster the objects are of (with \-\-from kubernetes): each cluster has its own file
+.TP
+\fB\-\-allow\-empty\fR [\fI<ALLOW_EMPTY>\fR] [default: false]
+true = an answer without any object counts (with \-\-from kubernetes): every name of the cluster goes
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
 .TP
 \fB\-\-dry\-run\fR [\fI<DRY_RUN>\fR] [default: false]
 true = print the file, write nothing
@@ -67,4 +85,5 @@ Print help (see a summary with \*(Aq\-h\*(Aq)
 Examples:
   aoex dnsm import zone \-\-zone aomation.net
   aoex dnsm import zone \-\-zone lab.example.net \-\-from file \-\-file lab.zone
+  aoex dnsm import zone \-\-zone aomation.net \-\-from kubernetes \-\-cluster okd1 \-\-file objects.json
   aoex dnsm import zone \-\-zone aomation.net \-\-dry\-run true
