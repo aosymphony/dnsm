@@ -816,6 +816,48 @@ commands:
             - text
             - json
             - yaml
+      steering:
+        about: |-
+          The record sets of a routing policy at a zone's provider: which
+          of several answers a client gets, by weight, failover, latency
+          or place, with the health check (Route 53)
+        about_long: |-
+          The record sets of a routing policy at a zone's provider: which
+          of several answers a client gets, by weight, failover, latency
+          or place, with the health check (Route 53).
+
+          Read only. SHARE is the part of the clients a weighted set
+          answers. Exit 0; 3 the provider is not read for policies.
+        permission: read
+        parameters:
+          zone:
+            help: |-
+              The zone (aomation.net)
+            type: string
+            value: ZONE
+            required: true
+          name:
+            help: |-
+              Only this name; empty = every one
+            type: string
+            value: NAME
+            default: ''
+          provider:
+            help: |-
+              The provider; empty = the zone's
+            type: string
+            value: PROVIDER
+            default: ''
+          output:
+            help: |-
+              text for a person, json for a program, yaml
+            type: enum
+            value: OUTPUT
+            default: text
+            possible_values:
+            - text
+            - json
+            - yaml
       zones:
         about: |-
           The zones the providers hold and the zones the configuration
@@ -1143,6 +1185,82 @@ commands:
             - type
             - provider
             - output
+      signing:
+        about: |-
+          The signing of a zone (DNSSEC) switched on or off at its
+          provider, with keys the provider makes and keeps — a dry run
+          unless --dry-run false; four eyes for a production zone
+        about_long: |-
+          The signing of a zone (DNSSEC) switched on or off at its
+          provider, with keys the provider makes and keeps — a dry run
+          unless --dry-run false; four eyes for a production zone.
+
+          On: the zone is signed; the DS record is then to be put at the
+          parent (`check dnssec` names it). Off: refused while the parent
+          still holds a DS record, or when the parent could not be asked:
+          every validating resolver would refuse the zone's answers.
+          PowerDNS, Cloudflare, Google and Azure; the others say why not.
+          Exit 0; 1 the provider refused; 3 refused.
+        permission: change
+        parameters:
+          zone:
+            help: |-
+              The zone (aomation.net)
+            type: string
+            value: ZONE
+            required: true
+          enabled:
+            help: |-
+              true: the provider signs the zone; false: it stops
+              signing it
+            type: enum
+            value: ENABLED
+            required: true
+            possible_values:
+            - 'true'
+            - 'false'
+          parent-nameservers:
+            help: |-
+              The parent zone's servers asked for the DS record before
+              the signing ends, host or host:port, with a comma
+              between; empty = the parent zone's NS records
+            type: string
+            value: PARENT_NAMESERVERS
+            default: ''
+          provider:
+            help: |-
+              The provider; empty = the zone's
+            type: string
+            value: PROVIDER
+            default: ''
+          dry-run:
+            help: |-
+              true (the default) = plan and say what would change,
+              change nothing; false = make the change
+            type: enum
+            value: DRY_RUN
+            default: 'true'
+            possible_values:
+            - 'true'
+            - 'false'
+          changes-approval:
+            help: |-
+              The id of the approval another account granted for
+              exactly this change (its digest; a production zone);
+              empty = none
+            type: string
+            value: CHANGES_APPROVAL
+            default: ''
+          output:
+            help: |-
+              text for a person, json for a program, yaml
+            type: enum
+            value: OUTPUT
+            default: text
+            possible_values:
+            - text
+            - json
+            - yaml
       ttl:
         about: |-
           A record set's time to live (every value of one name and type)
@@ -1216,6 +1334,87 @@ commands:
             - text
             - json
             - yaml
+      weight:
+        about: |-
+          The weight of one weighted record set: how many of the clients
+          it answers, 0 = none — a dry run unless --dry-run false; four
+          eyes for a production zone (Route 53)
+        about_long: |-
+          The weight of one weighted record set: how many of the clients
+          it answers, 0 = none — a dry run unless --dry-run false; four
+          eyes for a production zone (Route 53).
+
+          Everything else of the set stays as it is. Refused for the last
+          set of a name with a weight: when all are 0, every one answers
+          again. Exit 0; 1 the provider refused; 3 refused.
+        permission: change
+        parameters:
+          zone:
+            help: |-
+              The zone (aomation.net)
+            type: string
+            value: ZONE
+            required: true
+          name:
+            help: |-
+              The name (relative to the zone, @ the zone itself, or
+              the full name)
+            type: string
+            value: NAME
+            required: true
+          type:
+            help: |-
+              The type: A, AAAA, CNAME, …
+            type: string
+            value: TYPE
+            required: true
+          set-id:
+            help: |-
+              Which of the sets of the name (list steering, SET)
+            type: string
+            value: SET_ID
+            required: true
+          weight:
+            help: |-
+              0 to 255; the share is the weight in the sum of the
+              name's weights
+            type: uint
+            value: WEIGHT
+            required: true
+          provider:
+            help: |-
+              The provider; empty = the zone's
+            type: string
+            value: PROVIDER
+            default: ''
+          dry-run:
+            help: |-
+              true (the default) = plan and say what would change,
+              change nothing; false = make the change
+            type: enum
+            value: DRY_RUN
+            default: 'true'
+            possible_values:
+            - 'true'
+            - 'false'
+          changes-approval:
+            help: |-
+              The id of the approval another account granted for
+              exactly this change (its digest; a production zone);
+              empty = none
+            type: string
+            value: CHANGES_APPROVAL
+            default: ''
+          output:
+            help: |-
+              text for a person, json for a program, yaml
+            type: enum
+            value: OUTPUT
+            default: text
+            possible_values:
+            - text
+            - json
+            - yaml
   show:
     about: 'Show: record — one name''s records at the provider'
     compiled: true
@@ -1250,6 +1449,41 @@ commands:
             type: string
             value: TYPE
             default: ''
+          provider:
+            help: |-
+              The provider; empty = the zone's
+            type: string
+            value: PROVIDER
+            default: ''
+          output:
+            help: |-
+              text for a person, json for a program, yaml
+            type: enum
+            value: OUTPUT
+            default: text
+            possible_values:
+            - text
+            - json
+            - yaml
+      signing:
+        about: |-
+          Whether the provider signs the zone (DNSSEC), in its own word,
+          and the DS records it names for the parent. Read only
+        about_long: |-
+          Whether the provider signs the zone (DNSSEC), in its own word,
+          and the DS records it names for the parent. Read only.
+
+          What the name servers answer and what the parent holds is `check
+          dnssec`. Exit 0; 3 the provider does not switch signing through
+          its interface, or the configuration does not hold.
+        permission: read
+        parameters:
+          zone:
+            help: |-
+              The zone (aomation.net)
+            type: string
+            value: ZONE
+            required: true
           provider:
             help: |-
               The provider; empty = the zone's

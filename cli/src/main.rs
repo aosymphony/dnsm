@@ -738,6 +738,8 @@ fn renamed(argv: &[String]) -> Option<(Vec<String>, String, String)> {
 
 fn main() -> ExitCode {
     command_spec::release_main!();
+    // the rights the cli spec declares are asked, wherever this program runs
+    command_spec::access::declare_spec(include_str!("../../specs/run/cli/cli.yaml"));
     // A RENAMED COMMAND's old name runs as its words of today: this binary
     // again with the call rewritten, after one line that names the new command
     let argv: Vec<String> = std::env::args().skip(1).collect();
