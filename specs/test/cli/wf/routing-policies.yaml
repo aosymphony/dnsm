@@ -1,0 +1,91 @@
+# AO workflow — scenario: routing-policies
+#
+# WHICH OF SEVERAL ANSWERS A CLIENT GETS, READ AND CHANGED at the stand-in
+# of Route 53 (every request's signature checked; a set is deleted only when
+# it is named exactly as it is). geo.example.net has two weighted sets of www
+# (30 and 10) and a failover pair of api. list steering shows policy, place,
+# weight, share and health check, one name alone, and refuses a provider
+# without policies. set weight is a dry run first (nothing changes), then
+# takes one set out of the answers (0) and leaves everything else of it as
+# it was; the same weight again changes nothing. Refused: the last set with
+# a weight, a set that is not there, a failover set, a weight over 255, and
+# — once the zone is a production one — without a second person's approval
+# of exactly this change; with it the change is made. The audit's chain is
+# whole.
+name: routing-policies
+description: |-
+  Scenario: dnsm list steering and set weight against the Route 53 stand-in — weights with their shares, a failover pair, dry run, a set taken out and nothing else of it changed, the last weight, an unknown set, a failover set and a weight over 255 refused, four eyes for a production zone.
+runner: shell
+variables:
+  WORK: ''   # the scratch for captures. Required.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    ZONE_RIGHTS_LOG: $CASE_TMP/work/zone-rights.log
+    FOUR_EYES_LOG: $CASE_TMP/work/four-eyes.log
+    FOUR_EYES_GRANTED: $CASE_TMP/work/granted
+    FOUR_EYES_DIGEST: $CASE_TMP/work/digest
+tier: single-fake
+audience: quick
+kinds: [cli, integration]
+tasks:
+- name: start-the-cloud-estate
+  command: |-
+    set -e; mkdir -p "${WORK}" "${HOME}"; bash "${REPO}/specs/test/cli/fixtures/cloud-estate.sh" start "${WORK}/cloud"
+    echo "AO_DNSM_FOUR_EYES_AOEX=${REPO}/specs/test/cli/fixtures/standins/aoex-four-eyes" >> "${AO_HOME}/config/dnsm/dnsm.env"
+    echo '  geo.example.net: { provider: route53, production: false }' >> "${AO_HOME}/config/dnsm/dnsm.yaml"
+    python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))["zones"]["geo.example.net"]["steered"]))' "${WORK}/cloud/state.json" > "${WORK}/before.json"
+- name: the-policies-are-read
+  depends_on: [start-the-cloud-estate]
+  command: |-
+    set -e
+    aoex dnsm list steering --zone geo.example.net > "${WORK}/s.txt"; cat "${WORK}/s.txt"
+    grep -Eq '^www +A +fra +weighted +- +30 +75 % +hc-fra +192.0.2.50' "${WORK}/s.txt"; grep -Eq '^www +A +ber +weighted +- +10 +25 % +- +192.0.2.51' "${WORK}/s.txt"
+    grep -Eq '^api +A +first +failover +[^ ]+ +- +- +hc-api +192.0.2.60' "${WORK}/s.txt"
+    aoex dnsm list steering --zone geo.example.net --name api --output json > "${WORK}/api.json"
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert [(s["name"], s["id"], s["policy"], s["weight"], s["share_percent"]) for s in d["sets"]] == [("api", "first", "failover", None, None), ("api", "second", "failover", None, None)], d' "${WORK}/api.json"
+    aoex dnsm list steering --zone r53.example.net --output json > "${WORK}/none.json"; aoex util assert --file "${WORK}/none.json" --path sets --len 0
+    rc=0; aoex dnsm list steering --zone cf.example.net > "${WORK}/cf.txt" 2> "${WORK}/cf.err" || rc=$?; cat "${WORK}/cf.err"; test "$rc" = 3; grep -q '^DNSM1003E provider cloudflare: ' "${WORK}/cf.err"
+- name: a-set-is-taken-out
+  depends_on: [the-policies-are-read]
+  command: |-
+    set -e; now() { python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))["zones"]["geo.example.net"]["steered"]))' "${WORK}/cloud/state.json"; }
+    aoex dnsm set weight --zone geo.example.net --name www --type A --set-id ber --weight 0 > "${WORK}/dry.txt" 2>&1; cat "${WORK}/dry.txt"
+    grep -q 'DRY RUN: nothing changed .*set-weight www A ber 10 -> 0 at route53 for geo.example.net' "${WORK}/dry.txt"; now | cmp - "${WORK}/before.json"
+    aoex dnsm set weight --zone geo.example.net --name www --type A --set-id ber --weight 0 --dry-run false > "${WORK}/set.txt" 2> "${WORK}/set.err"; cat "${WORK}/set.err"
+    grep -q '^DNSM1008[A-Z] applied: set-weight www A ber 10 -> 0$' "${WORK}/set.err"
+    now > "${WORK}/after.json"
+    python3 -c 'import json,sys; a,b=[json.load(open(f)) for f in sys.argv[1:3]]; [x.update(rule="<Weight>0</Weight>") for x in a if x["set"] == "ber"]; assert a == b, b' "${WORK}/before.json" "${WORK}/after.json"
+    aoex dnsm list steering --zone geo.example.net --name www > "${WORK}/s2.txt"; grep -Eq '^www +A +fra .* 30 +100 % ' "${WORK}/s2.txt"; grep -Eq '^www +A +ber .* 0 +0 % ' "${WORK}/s2.txt"
+    aoex dnsm set weight --zone geo.example.net --name www --type A --set-id ber --weight 0 --dry-run false --output json > "${WORK}/same.json" 2> /dev/null; aoex util assert --file "${WORK}/same.json" --path changes --eq 0
+    now | cmp - "${WORK}/after.json"
+- name: what-is-refused
+  depends_on: [a-set-is-taken-out]
+  command: |-
+    set -e; no() { want=$1; shift; rc=0; aoex dnsm set weight --zone geo.example.net --type A --dry-run false "$@" > "${WORK}/no.txt" 2>&1 || rc=$?; cat "${WORK}/no.txt"; test "$rc" != 0; grep -q "$want" "${WORK}/no.txt"; }
+    no 'the last set of www A with a weight' --name www --set-id fra --weight 0
+    no 'no set par of www A' --name www --set-id par --weight 5
+    no 'has no weight, its policy is failover' --name api --set-id first --weight 5
+    no '255' --name www --set-id fra --weight 256
+    python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["zones"]["geo.example.net"]["steered"] == json.load(open(sys.argv[2]))' "${WORK}/cloud/state.json" "${WORK}/after.json"
+- name: a-production-zone-asks-a-second-person
+  depends_on: [what-is-refused]
+  command: |-
+    set -e; sed -i 's/geo.example.net: { provider: route53, production: false }/geo.example.net: { provider: route53, production: true }/' "${AO_HOME}/config/dnsm/dnsm.yaml"
+    set -- --zone geo.example.net --name www --type A --set-id ber --weight 20
+    aoex dnsm set weight "$@" --output json > "${WORK}/plan.json" 2> /dev/null; python3 -c 'import json,sys; sys.stdout.write(json.load(open(sys.argv[1]))["digest"])' "${WORK}/plan.json" > "${WORK}/digest"
+    rc=0; aoex dnsm set weight "$@" --dry-run false > /dev/null 2> "${WORK}/eyes.err" || rc=$?; cat "${WORK}/eyes.err"; test "$rc" = 3; grep -q "^DNSM1006E four eyes: the changes $(cat "${WORK}/digest") of the production zone geo.example.net" "${WORK}/eyes.err"
+    python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["zones"]["geo.example.net"]["steered"] == json.load(open(sys.argv[2]))' "${WORK}/cloud/state.json" "${WORK}/after.json"
+    printf ap-1 > "${WORK}/granted"
+    rc=0; aoex dnsm set weight --zone geo.example.net --name www --type A --set-id ber --weight 21 --dry-run false --changes-approval ap-1 > /dev/null 2> "${WORK}/other.err" || rc=$?; test "$rc" = 3; grep -q '^DNSM1006E' "${WORK}/other.err"
+    aoex dnsm set weight "$@" --dry-run false --changes-approval ap-1 > "${WORK}/yes.txt" 2> "${WORK}/yes.err"; cat "${WORK}/yes.err"; grep -q 'applied: set-weight www A ber 0 -> 20$' "${WORK}/yes.err"
+    aoex dnsm list steering --zone geo.example.net --name www > "${WORK}/s3.txt"; grep -Eq '^www +A +ber .* 20 +40 % ' "${WORK}/s3.txt"
+    aoex dnsm list audit --output json > "${WORK}/audit.json"; aoex util assert --file "${WORK}/audit.json" --path chain --eq whole; grep -q 'ap-1' "${WORK}/audit.json"
+- name: stop-the-cloud-estate
+  depends_on: [a-production-zone-asks-a-second-person]
+  command: >-
+    bash "${REPO}/specs/test/cli/fixtures/cloud-estate.sh" stop "${WORK}/cloud"

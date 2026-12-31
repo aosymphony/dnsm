@@ -19,8 +19,12 @@ key's public half), cloudflare-api-token.
 The state file:
   {"zones": {"<zone>": {"service": "route53|azure|google|cloudflare",
                         "records": [{"name": "www.<zone>.", "type": "A", "ttl": 300,
-                                     "data": "<presentation form>", "id": "<32 hex>"}]}},
+                                     "data": "<presentation form>", "id": "<32 hex>"}],
+                        "steered": [{"name": …, "type": …, "ttl": …, "set": "<identifier>", "rule": "<the policy's
+                                     elements>", "health": "<health check or empty>", "data": [<values>]}]}},
    "next": 1}
+"steered" (Route 53 only): the sets of a routing policy; a weighted one is deleted and
+created in one batch, and only when it is named exactly as it is.
 Paths: /2013-04-01/… (Route 53), /<tenant>/oauth2/v2.0/token and
 /subscriptions/… (Azure), /google/token and /dns/v1/… (Google),
 /client/v4/… (Cloudflare).
@@ -79,6 +83,18 @@ def put_set(zone, name, rtype, ttl, datas):
     for d in datas:
         keep.append({"name": name, "type": rtype, "ttl": ttl, "data": d, "id": uuid.uuid4().hex})
     zone["records"] = keep
+
+
+def steered_xml(x):
+    """A set of a routing policy as Route 53 writes it (`rule`: the policy's own elements)."""
+    hc = f"<HealthCheckId>{x['health']}</HealthCheckId>" if x.get("health") else ""
+    rrs = "".join(f"<ResourceRecord><Value>{esc(d)}</Value></ResourceRecord>" for d in x["data"])
+    return f"<ResourceRecordSet><Name>{x['name']}</Name><Type>{x['type']}</Type><SetIdentifier>{x['set']}</SetIdentifier>{x['rule']}<TTL>{x['ttl']}</TTL><ResourceRecords>{rrs}</ResourceRecords>{hc}</ResourceRecordSet>"
+
+
+def flat(e):
+    """An element as (name, text, children), the namespace and the blanks left out: two are the same set or not."""
+    return (e.tag.rsplit("}", 1)[-1], (e.text or "").strip(), [flat(k) for k in e])
 
 
 def zid(zone):
@@ -225,13 +241,33 @@ class H(BaseHTTPRequestHandler):
                 page, more = sets[:maxi], sets[maxi:]
                 rr = lambda x: f"<ResourceRecordSet><Name>{x[0]}</Name><Type>{x[1]}</Type><TTL>{x[2]}</TTL><ResourceRecords>" + "".join(f"<ResourceRecord><Value>{esc(d)}</Value></ResourceRecord>" for d in x[3]) + "</ResourceRecords></ResourceRecordSet>"
                 tail = f"<IsTruncated>true</IsTruncated><NextRecordName>{more[0][0]}</NextRecordName><NextRecordType>{more[0][1]}</NextRecordType>" if more else "<IsTruncated>false</IsTruncated>"
-                return self.send(200, f'<?xml version="1.0"?>\n<ListResourceRecordSetsResponse xmlns="{R53}"><ResourceRecordSets>{"".join(rr(x) for x in page)}</ResourceRecordSets>{tail}<MaxItems>{maxi}</MaxItems></ListResourceRecordSetsResponse>', "text/xml")
+                return self.send(200, f'<?xml version="1.0"?>\n<ListResourceRecordSetsResponse xmlns="{R53}"><ResourceRecordSets>{"".join(rr(x) for x in page)}{"" if more else "".join(steered_xml(x) for x in zs[z].get("steered", []) if "name" not in self.q or (x["name"], x["type"]) >= start)}</ResourceRecordSets>{tail}<MaxItems>{maxi}</MaxItems></ListResourceRecordSetsResponse>', "text/xml")
             if parts[2] == "rrset" and self.command == "POST":
                 doc = ET.fromstring(self.body)
                 ns = {"r": R53}
                 for ch in doc.findall(".//r:Change", ns):
                     act = ch.findtext("r:Action", namespaces=ns)
                     rs = ch.find("r:ResourceRecordSet", ns)
+                    sid = rs.findtext("r:SetIdentifier", namespaces=ns)
+                    if sid:
+                        # a set of a routing policy: DELETE names it exactly as it is, else the whole batch is refused
+                        n, t = rs.findtext("r:Name", namespaces=ns).lower(), rs.findtext("r:Type", namespaces=ns)
+                        st = zs[z].setdefault("steered", [])
+                        cur = next((x for x in st if (x["name"], x["type"], x["set"]) == (n, t, sid)), None)
+                        no = lambda why: self.send(400, f'<?xml version="1.0"?>\n<InvalidChangeBatch xmlns="{R53}"><Messages><Message>{why} [name=\'{n}\', type=\'{t}\', set identifier=\'{sid}\']</Message></Messages></InvalidChangeBatch>', "text/xml")
+                        if act == "DELETE":
+                            if not cur or flat(ET.fromstring(steered_xml(cur))) != flat(rs):
+                                return no("Tried to delete resource record set, but the values provided do not match the current values")
+                            st.remove(cur)
+                        elif act == "CREATE" and not cur:
+                            w = rs.findtext("r:Weight", namespaces=ns)
+                            if w is None or not 0 <= int(w) <= 255:
+                                return no("The stand-in takes a weighted set with a weight of 0 to 255")
+                            st.append({"name": n, "type": t, "set": sid, "rule": f"<Weight>{w}</Weight>", "ttl": int(rs.findtext("r:TTL", namespaces=ns)), "health": rs.findtext("r:HealthCheckId", default="", namespaces=ns), "data": [v.text for v in rs.findall(".//r:Value", ns)]})
+                            st.sort(key=lambda x: (x["name"], x["type"], x["set"]))
+                        else:
+                            return no("Tried to create resource record set, but it already exists")
+                        continue
                     name, t, ttl = rs.findtext("r:Name", namespaces=ns).lower(), rs.findtext("r:Type", namespaces=ns), int(rs.findtext("r:TTL", namespaces=ns))
                     vals = [v.text for v in rs.findall(".//r:Value", ns)]
                     cur = [x for x in sets_of(zs[z]["records"]) if x[0] == name and x[1] == t]

@@ -6,7 +6,9 @@
 #
 #   cloud-estate.sh start <dir>  start the stand-in; <dir> receives
 #                                  state.json  the zones r53.example.net, azure.example.net,
-#                                              gcp.example.net, cf.example.net (none production)
+#                                              gcp.example.net, cf.example.net (none production), and
+#                                              geo.example.net at Route 53 with weighted and failover
+#                                              sets (not in dnsm.yaml: routing-policies adds it)
 #                                  api-port    the stand-in's port (127.0.0.1)
 #                                  api.log     one line per call (service, method, path)
 #                                  secrets/    the logins (0600), the wrong ones as wrong-*
@@ -39,6 +41,13 @@ start)
   )
   cat > "$dir/state.json" <<'JSON'
 {"next": 1, "zones": {
+ "geo.example.net": {"service": "route53", "records": [
+  {"name": "geo.example.net.", "type": "SOA", "ttl": 900, "data": "ns-1.awsdns-01.org. awsdns-hostmaster.amazon.com. 1 7200 900 1209600 86400", "id": "e0000000000000000000000000000001"},
+  {"name": "geo.example.net.", "type": "MX", "ttl": 3600, "data": "10 mx.example.net.", "id": "e0000000000000000000000000000002"}], "steered": [
+  {"name": "api.geo.example.net.", "type": "A", "set": "first", "rule": "<Failover>PRIMARY</Failover>", "ttl": 60, "health": "hc-api", "data": ["192.0.2.60"]},
+  {"name": "api.geo.example.net.", "type": "A", "set": "second", "rule": "<Failover>SECONDARY</Failover>", "ttl": 60, "health": "", "data": ["192.0.2.61"]},
+  {"name": "www.geo.example.net.", "type": "A", "set": "ber", "rule": "<Weight>10</Weight>", "ttl": 60, "health": "", "data": ["192.0.2.51"]},
+  {"name": "www.geo.example.net.", "type": "A", "set": "fra", "rule": "<Weight>30</Weight>", "ttl": 60, "health": "hc-fra", "data": ["192.0.2.50"]}]},
  "r53.example.net": {"service": "route53", "records": [
   {"name": "r53.example.net.", "type": "SOA", "ttl": 900, "data": "ns-1.awsdns-01.org. awsdns-hostmaster.amazon.com. 1 7200 900 1209600 86400", "id": "a0000000000000000000000000000001"},
   {"name": "r53.example.net.", "type": "NS", "ttl": 172800, "data": "ns-1.awsdns-01.org.", "id": "a0000000000000000000000000000002"},

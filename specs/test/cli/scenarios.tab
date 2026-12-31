@@ -16,4 +16,5 @@ read-zones-records          single-fake  wf/read-zones-records.yaml
 record-changes-check        single-fake  wf/record-changes-check.yaml
 rfc2136-bind                journey      wf/rfc2136-bind.yaml
 rfc2136-windows-dns         journey      wf/rfc2136-windows-dns.yaml
+routing-policies            single-fake  wf/routing-policies.yaml
 zone-rights-types           single-fake  wf/zone-rights-types.yaml
