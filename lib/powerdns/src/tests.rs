@@ -264,11 +264,21 @@ fn an_answer_cut_on_its_way_is_an_error() {
     let url = format!("http://127.0.0.1:{}", sock.local_addr().unwrap().port());
     std::thread::spawn(move || {
         let (mut c, _) = sock.accept().unwrap();
-        let _ = c.read(&mut [0u8; 4096]);
+        // the whole request first and an orderly end after it: a close with bytes unread is a reset, which may overtake the answer
+        let (mut got, mut buf) = (Vec::new(), [0u8; 4096]);
+        while !got.windows(4).any(|w| w == b"\r\n\r\n") {
+            match c.read(&mut buf) {
+                Ok(n) if n > 0 => got.extend_from_slice(&buf[..n]),
+                _ => return,
+            }
+        }
         let _ = c.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 90000\r\n\r\n{\"rrsets\":[");
+        let _ = c.shutdown(std::net::Shutdown::Write);
+        let _ = c.read(&mut buf);
     });
     let d = tempfile::tempdir().unwrap();
-    assert!(provider(d.path(), &url).list_records("dnsm.test").unwrap_err().contains("ended early"));
+    let e = provider(d.path(), &url).list_records("dnsm.test").unwrap_err();
+    assert!(e.contains("ended early"), "{e}");
 }
 
 // tests: add record
