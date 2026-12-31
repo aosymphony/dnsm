@@ -239,8 +239,14 @@ class H(BaseHTTPRequestHandler):
                         if not cur or cur[0][2] != ttl or sorted(cur[0][3]) != sorted(vals):
                             return self.send(400, f'<?xml version="1.0"?>\n<InvalidChangeBatch xmlns="{R53}"><Messages><Message>Tried to delete resource record set [name=\'{name}\', type=\'{t}\'] but the values provided do not match the current values</Message></Messages></InvalidChangeBatch>', "text/xml")
                         put_set(zs[z], name, t, ttl, [])
+                    elif act == "CREATE":
+                        if cur:
+                            return self.send(400, f'<?xml version="1.0"?>\n<InvalidChangeBatch xmlns="{R53}"><Messages><Message>Tried to create resource record set [name=\'{name}\', type=\'{t}\'] but it already exists</Message></Messages></InvalidChangeBatch>', "text/xml")
+                        put_set(zs[z], name, t, ttl, vals)
                     elif act == "UPSERT":
                         put_set(zs[z], name, t, ttl, vals)
+                    else:
+                        return self.r53_error(400, "InvalidInput", f"no action {act}")
                 s["next"] = s.get("next", 1) + 1
                 save(s)
                 return self.send(200, f'<?xml version="1.0"?>\n<ChangeResourceRecordSetsResponse xmlns="{R53}"><ChangeInfo><Id>/change/C{s["next"]:012d}</Id><Status>PENDING</Status><SubmittedAt>2026-12-23T00:00:00Z</SubmittedAt></ChangeInfo></ChangeResourceRecordSetsResponse>', "text/xml")
