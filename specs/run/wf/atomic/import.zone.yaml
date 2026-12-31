@@ -14,9 +14,11 @@ variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
   ZONE: ''  # The zone (aomation.net)
-  FROM: 'provider'  # What the records are read from: provider (the zone's provider), file (a zone file, --file)
-  FILE: ''  # The zone file (with --from file); empty = none (--from provider reads the provider)
+  FROM: 'provider'  # What the records are read from: provider (the zone's provider), file (a zone file, --file), kubernetes (the objects of a cluster as JSON, --file)
+  FILE: ''  # The zone file, or the cluster's Ingresses, Routes, Gateways and Services as its API answers them (JSON; - = standard input); empty = none (--from provider reads the provider)
   PROVIDER: ''  # The provider; empty = the zone's
+  CLUSTER: 'default'  # The cluster the objects are of (with --from kubernetes): each cluster has its own file
+  ALLOW_EMPTY: 'false'  # true = an answer without any object counts (with --from kubernetes): every name of the cluster goes — true | false
   DRY_RUN: 'false'  # true = print the file, write nothing — true | false
   OUTPUT: 'text'  # text for a person, json for a program, yaml — text | json | yaml
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
@@ -24,5 +26,5 @@ variables:
 tasks:
 - name: zone
   command: >-
-    aoex dnsm import zone --zone "${ZONE}" --from "${FROM}" --file "${FILE}" --provider "${PROVIDER}" --dry-run "${DRY_RUN}" --output "${OUTPUT}"
+    aoex dnsm import zone --zone "${ZONE}" --from "${FROM}" --file "${FILE}" --provider "${PROVIDER}" --cluster "${CLUSTER}" --allow-empty "${ALLOW_EMPTY}" --dry-run "${DRY_RUN}" --output "${OUTPUT}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

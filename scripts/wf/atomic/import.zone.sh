@@ -6,8 +6,8 @@
 # 1 step(s).
 # Required (export as environment variables): ZONE
 # Optional (--flag, or environment variable): --workflow, --workload,
-# --from, --file, --provider, --dry-run, --output, --time-limit,
-# --memory-limit
+# --from, --file, --provider, --cluster, --allow-empty, --dry-run,
+# --output, --time-limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
 set -euo pipefail
@@ -19,6 +19,8 @@ WORKLOAD="${WORKLOAD:-wlen}"
 FROM="${FROM:-provider}"
 FILE="${FILE:-}"
 PROVIDER="${PROVIDER:-}"
+CLUSTER="${CLUSTER:-default}"
+ALLOW_EMPTY="${ALLOW_EMPTY:-false}"
 DRY_RUN="${DRY_RUN:-false}"
 OUTPUT="${OUTPUT:-text}"
 TIME_LIMIT="${TIME_LIMIT:-}"
@@ -31,6 +33,8 @@ while [ $# -gt 0 ]; do
     --from) FROM="$2"; shift 2 ;;
     --file) FILE="$2"; shift 2 ;;
     --provider) PROVIDER="$2"; shift 2 ;;
+    --cluster) CLUSTER="$2"; shift 2 ;;
+    --allow-empty) ALLOW_EMPTY="$2"; shift 2 ;;
     --dry-run) DRY_RUN="$2"; shift 2 ;;
     --output) OUTPUT="$2"; shift 2 ;;
     --time-limit) TIME_LIMIT="$2"; shift 2 ;;
@@ -43,6 +47,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: zone"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex dnsm import zone --zone "${ZONE}" --from "${FROM}" --file "${FILE}" --provider "${PROVIDER}" --dry-run "${DRY_RUN}" --output "${OUTPUT}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex dnsm import zone --zone "${ZONE}" --from "${FROM}" --file "${FILE}" --provider "${PROVIDER}" --cluster "${CLUSTER}" --allow-empty "${ALLOW_EMPTY}" --dry-run "${DRY_RUN}" --output "${OUTPUT}"
 
 log "import zone complete."

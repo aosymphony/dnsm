@@ -13,9 +13,9 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 
 | suite | where | tests |
 |---|---|---|
-| CLI scenarios | `specs/test/cli/scenarios.tab` | 11 cases in 11 scenario files |
+| CLI scenarios | `specs/test/cli/scenarios.tab` | 12 cases in 12 scenario files |
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 3 |
-| CLI scenarios, tier single-fake | `specs/test/cli/scenarios.tab` | 8 |
+| CLI scenarios, tier single-fake | `specs/test/cli/scenarios.tab` | 9 |
 | unit tests | `#[test]` in the crates' `src/` | 123 |
 | integration tests | `#[test]` in the crates' `tests/` | 1 |
 
@@ -33,7 +33,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 
 ## 2. The commands and their tests
 
-23 commands; 15 have every test kind their class requires.
+23 commands; 17 have every test kind their class requires.
 One row per command and test: the kind, the test, what it proves.
 A scenario with cases names them; `exit` in the check column means only the exit code is checked, `asserted` that the outcome is.
 `<family>:<scenario>` is a scenario of another family that calls the command.
@@ -151,11 +151,13 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `list audit` | cli | `multi-provider-views-drift` | asserted | dnsm one zone on three ClouDNS stand-ins (primary, mirror, a view's provider) — plan zone per target with one digest (DNSM1034I), apply zone writes each provider its view, plan clean after |
 | `list audit` | cli | `plan-apply-four-eyes` | asserted | dnsm plan zone + apply zone against a ClouDNS stand-in — the plan's order and digest, the dry run by default changes nothing, four eyes refused without the approval of exactly the digest (DNSM1006E, DNSM1023I) and appli… |
 | `list audit` | cli | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
+| `list audit` | cli | `routing-policies` | asserted | dnsm list steering and set weight against the Route 53 stand-in — weights with their shares, a failover pair, dry run, a set taken out and nothing else of it changed, the last weight, an unknown set, a failover set and… |
 | `list audit` | unit | `aoex-dnsm` `the_catalog_has_every_message_the_commands_emit` | test | the catalog has every message the commands emit |
 | `list audit` | unit | `dnsm-core` `lines_are_chained_and_an_edit_is_found` | test | lines are chained and an edit is found |
 | `list audit` | integration | `multi-provider-views-drift` | asserted | dnsm one zone on three ClouDNS stand-ins (primary, mirror, a view's provider) — plan zone per target with one digest (DNSM1034I), apply zone writes each provider its view, plan clean after |
 | `list audit` | integration | `plan-apply-four-eyes` | asserted | dnsm plan zone + apply zone against a ClouDNS stand-in — the plan's order and digest, the dry run by default changes nothing, four eyes refused without the approval of exactly the digest (DNSM1006E, DNSM1023I) and appli… |
 | `list audit` | integration | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
+| `list audit` | integration | `routing-policies` | asserted | dnsm list steering and set weight against the Route 53 stand-in — weights with their shares, a failover pair, dry run, a set taken out and nothing else of it changed, the last weight, an unknown set, a failover set and… |
 | `list audit` | cli, integration | `powerdns-api` | live-unverified | dnsm against a real PowerDNS Authoritative 5.0 in podman through the powerdns provider (HTTP API) — list providers (powerdns built), list zones, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as PATCH REPLACE, c… |
 | `list audit` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR/HTTPS/SVCB/TLSA/SSHFP/NAPTR as signed updates, check zone at BIND all answer… |
 | `list providers` | cli | `cloud-providers` | asserted | dnsm route53 / azure / google / cloudflare against a local stand-in of their four APIs — list providers (built), list zones, import zone from the provider, plan + apply zone --dry-run false (a set grown, a name added),… |
@@ -196,8 +198,10 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `list records` | cli, integration | `powerdns-api` | live-unverified | dnsm against a real PowerDNS Authoritative 5.0 in podman through the powerdns provider (HTTP API) — list providers (powerdns built), list zones, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as PATCH REPLACE, c… |
 | `list records` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR/HTTPS/SVCB/TLSA/SSHFP/NAPTR as signed updates, check zone at BIND all answer… |
 | `list records` | cli, integration | `rfc2136-windows-dns` | live-unverified | dnsm against a real Windows Server DNS through the rfc2136 provider (unsigned: nonsecure updates of a lab zone, AXFR to this host) — AXFR read, add A/AAAA/TXT(>255)/SRV/MX, check record at the server, set ttl, remove, t… |
+| `list steering` | cli | `routing-policies` | asserted | dnsm list steering and set weight against the Route 53 stand-in — weights with their shares, a failover pair, dry run, a set taken out and nothing else of it changed, the last weight, an unknown set, a failover set and… |
 | `list steering` | unit | `aoex-dnsm` `the_last_weight_stays_and_the_shares_are_told` | test | the last weight stays and the shares are told |
 | `list steering` | unit | `dnsm-cloud` `a_weight_changes_and_nothing_else_of_its_set` | test | a weight changes and nothing else of its set |
+| `list steering` | integration | `routing-policies` | asserted | dnsm list steering and set weight against the Route 53 stand-in — weights with their shares, a failover pair, dry run, a set taken out and nothing else of it changed, the last weight, an unknown set, a failover set and… |
 | `list zones` | cli | `cloud-providers` | asserted | dnsm route53 / azure / google / cloudflare against a local stand-in of their four APIs — list providers (built), list zones, import zone from the provider, plan + apply zone --dry-run false (a set grown, a name added),… |
 | `list zones` | cli | `infoblox-wapi` | asserted | dnsm against an Infoblox WAPI stand-in through the infoblox provider — list providers (infoblox built), list zones of the view, import, plan + apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as POSTs, create record, set… |
 | `list zones` | cli | `read-zones-records` | asserted | dnsm list providers / zones / records, show record against a ClouDNS stand-in — the kinds (cloudns live |
@@ -255,8 +259,10 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `set ttl` | cli, integration | `powerdns-api` | live-unverified | dnsm against a real PowerDNS Authoritative 5.0 in podman through the powerdns provider (HTTP API) — list providers (powerdns built), list zones, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as PATCH REPLACE, c… |
 | `set ttl` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR/HTTPS/SVCB/TLSA/SSHFP/NAPTR as signed updates, check zone at BIND all answer… |
 | `set ttl` | cli, integration | `rfc2136-windows-dns` | live-unverified | dnsm against a real Windows Server DNS through the rfc2136 provider (unsigned: nonsecure updates of a lab zone, AXFR to this host) — AXFR read, add A/AAAA/TXT(>255)/SRV/MX, check record at the server, set ttl, remove, t… |
+| `set weight` | cli | `routing-policies` | asserted | dnsm list steering and set weight against the Route 53 stand-in — weights with their shares, a failover pair, dry run, a set taken out and nothing else of it changed, the last weight, an unknown set, a failover set and… |
 | `set weight` | unit | `aoex-dnsm` `the_last_weight_stays_and_the_shares_are_told` | test | the last weight stays and the shares are told |
 | `set weight` | unit | `dnsm-cloud` `a_weight_changes_and_nothing_else_of_its_set` | test | a weight changes and nothing else of its set |
+| `set weight` | integration | `routing-policies` | asserted | dnsm list steering and set weight against the Route 53 stand-in — weights with their shares, a failover pair, dry run, a set taken out and nothing else of it changed, the last weight, an unknown set, a failover set and… |
 | `show record` | cli | `read-zones-records` | asserted | dnsm list providers / zones / records, show record against a ClouDNS stand-in — the kinds (cloudns live |
 | `show record` | unit | `dnsm-core` `a_zone_resolves_its_provider_and_is_production_unless_it_says_not` | test | a zone resolves its provider and is production unless it says not |
 | `show record` | unit | `dnsm-core` `a_file_reads_into_canonical_sorted_records` | test | a file reads into canonical sorted records |
@@ -274,9 +280,7 @@ A required kind without a test, and the rule that requires it.
 | command | missing | required because |
 |---|---|---|
 | `check dnssec` | cli | every command |
-| `list steering` | cli | every command |
 | `set signing` | cli | every command |
-| `set weight` | cli | every command |
 | `show signing` | cli | every command |
 
 ## 4. Called, the result not checked
