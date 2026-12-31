@@ -17,13 +17,13 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 3 |
 | CLI scenarios, tier single-fake | `specs/test/cli/scenarios.tab` | 8 |
 | unit tests | `#[test]` in the crates' `src/` | 123 |
-| integration tests | `#[test]` in the crates' `tests/` | 0 |
+| integration tests | `#[test]` in the crates' `tests/` | 1 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-dnsm` | 6 | 0 | 0 |
+| `aoex-dnsm` | 6 | 1 | 0 |
 | `dnsm-cloud` | 38 | 0 | 0 |
 | `dnsm-cloudns` | 10 | 0 | 0 |
 | `dnsm-core` | 44 | 0 | 0 |
@@ -33,7 +33,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 
 ## 2. The commands and their tests
 
-19 commands; 15 have every test kind their class requires.
+23 commands; 15 have every test kind their class requires.
 One row per command and test: the kind, the test, what it proves.
 A scenario with cases names them; `exit` in the check column means only the exit code is checked, `asserted` that the outcome is.
 `<family>:<scenario>` is a scenario of another family that calls the command.
@@ -196,6 +196,8 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `list records` | cli, integration | `powerdns-api` | live-unverified | dnsm against a real PowerDNS Authoritative 5.0 in podman through the powerdns provider (HTTP API) — list providers (powerdns built), list zones, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as PATCH REPLACE, c… |
 | `list records` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR/HTTPS/SVCB/TLSA/SSHFP/NAPTR as signed updates, check zone at BIND all answer… |
 | `list records` | cli, integration | `rfc2136-windows-dns` | live-unverified | dnsm against a real Windows Server DNS through the rfc2136 provider (unsigned: nonsecure updates of a lab zone, AXFR to this host) — AXFR read, add A/AAAA/TXT(>255)/SRV/MX, check record at the server, set ttl, remove, t… |
+| `list steering` | unit | `aoex-dnsm` `the_last_weight_stays_and_the_shares_are_told` | test | the last weight stays and the shares are told |
+| `list steering` | unit | `dnsm-cloud` `a_weight_changes_and_nothing_else_of_its_set` | test | a weight changes and nothing else of its set |
 | `list zones` | cli | `cloud-providers` | asserted | dnsm route53 / azure / google / cloudflare against a local stand-in of their four APIs — list providers (built), list zones, import zone from the provider, plan + apply zone --dry-run false (a set grown, a name added),… |
 | `list zones` | cli | `infoblox-wapi` | asserted | dnsm against an Infoblox WAPI stand-in through the infoblox provider — list providers (infoblox built), list zones of the view, import, plan + apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as POSTs, create record, set… |
 | `list zones` | cli | `read-zones-records` | asserted | dnsm list providers / zones / records, show record against a ClouDNS stand-in — the kinds (cloudns live |
@@ -232,6 +234,11 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `plan zone` | cli, integration | `powerdns-api` | live-unverified | dnsm against a real PowerDNS Authoritative 5.0 in podman through the powerdns provider (HTTP API) — list providers (powerdns built), list zones, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as PATCH REPLACE, c… |
 | `plan zone` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR/HTTPS/SVCB/TLSA/SSHFP/NAPTR as signed updates, check zone at BIND all answer… |
 | `set policy` | — | — | — | excluded by the test plan |
+| `set signing` | unit | `dnsm-cloud` `a_zone_is_signed_when_its_dnssec_configuration_is_there` | test | a zone is signed when its dnssec configuration is there |
+| `set signing` | unit | `dnsm-cloud` `the_signing_of_a_zone_is_read_and_switched` | test | the signing of a zone is read and switched |
+| `set signing` | unit | `dnsm-cloud` `the_signing_of_a_managed_zone_is_read_and_switched` | test | the signing of a managed zone is read and switched |
+| `set signing` | unit | `dnsm-powerdns` `signing_makes_one_key_and_its_end_deletes_every_key` | test | signing makes one key and its end deletes every key |
+| `set signing` | cli, integration | `powerdns-api` | live-unverified | dnsm against a real PowerDNS Authoritative 5.0 in podman through the powerdns provider (HTTP API) — list providers (powerdns built), list zones, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as PATCH REPLACE, c… |
 | `set ttl` | cli | `cloud-providers` | asserted | dnsm route53 / azure / google / cloudflare against a local stand-in of their four APIs — list providers (built), list zones, import zone from the provider, plan + apply zone --dry-run false (a set grown, a name added),… |
 | `set ttl` | cli | `infoblox-wapi` | asserted | dnsm against an Infoblox WAPI stand-in through the infoblox provider — list providers (infoblox built), list zones of the view, import, plan + apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as POSTs, create record, set… |
 | `set ttl` | cli | `record-changes-check` | asserted | dnsm create record / set ttl / delete record on a ClouDNS stand-in (dry run first, audit lines, idempotent add, a CNAME beside an A refused, a ttl ClouDNS does not take refused, a production zone without its approval re… |
@@ -248,10 +255,17 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `set ttl` | cli, integration | `powerdns-api` | live-unverified | dnsm against a real PowerDNS Authoritative 5.0 in podman through the powerdns provider (HTTP API) — list providers (powerdns built), list zones, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as PATCH REPLACE, c… |
 | `set ttl` | cli, integration | `rfc2136-bind` | live-unverified | dnsm against a real BIND 9 in podman through the rfc2136 provider — a signed AXFR read, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR/HTTPS/SVCB/TLSA/SSHFP/NAPTR as signed updates, check zone at BIND all answer… |
 | `set ttl` | cli, integration | `rfc2136-windows-dns` | live-unverified | dnsm against a real Windows Server DNS through the rfc2136 provider (unsigned: nonsecure updates of a lab zone, AXFR to this host) — AXFR read, add A/AAAA/TXT(>255)/SRV/MX, check record at the server, set ttl, remove, t… |
+| `set weight` | unit | `aoex-dnsm` `the_last_weight_stays_and_the_shares_are_told` | test | the last weight stays and the shares are told |
+| `set weight` | unit | `dnsm-cloud` `a_weight_changes_and_nothing_else_of_its_set` | test | a weight changes and nothing else of its set |
 | `show record` | cli | `read-zones-records` | asserted | dnsm list providers / zones / records, show record against a ClouDNS stand-in — the kinds (cloudns live |
 | `show record` | unit | `dnsm-core` `a_zone_resolves_its_provider_and_is_production_unless_it_says_not` | test | a zone resolves its provider and is production unless it says not |
 | `show record` | unit | `dnsm-core` `a_file_reads_into_canonical_sorted_records` | test | a file reads into canonical sorted records |
 | `show record` | integration | `read-zones-records` | asserted | dnsm list providers / zones / records, show record against a ClouDNS stand-in — the kinds (cloudns live |
+| `show signing` | unit | `dnsm-cloud` `a_zone_is_signed_when_its_dnssec_configuration_is_there` | test | a zone is signed when its dnssec configuration is there |
+| `show signing` | unit | `dnsm-cloud` `the_signing_of_a_zone_is_read_and_switched` | test | the signing of a zone is read and switched |
+| `show signing` | unit | `dnsm-cloud` `the_signing_of_a_managed_zone_is_read_and_switched` | test | the signing of a managed zone is read and switched |
+| `show signing` | unit | `dnsm-powerdns` `signing_makes_one_key_and_its_end_deletes_every_key` | test | signing makes one key and its end deletes every key |
+| `show signing` | cli, integration | `powerdns-api` | live-unverified | dnsm against a real PowerDNS Authoritative 5.0 in podman through the powerdns provider (HTTP API) — list providers (powerdns built), list zones, import, apply of A/AAAA/CNAME/TXT(>255)/MX/SRV/CAA/PTR as PATCH REPLACE, c… |
 
 ## 3. Not tested yet
 
@@ -260,6 +274,10 @@ A required kind without a test, and the rule that requires it.
 | command | missing | required because |
 |---|---|---|
 | `check dnssec` | cli | every command |
+| `list steering` | cli | every command |
+| `set signing` | cli | every command |
+| `set weight` | cli | every command |
+| `show signing` | cli | every command |
 
 ## 4. Called, the result not checked
 
