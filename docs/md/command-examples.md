@@ -5,7 +5,7 @@ title: DNSM — examples of every command
 
 # DNSM: examples of every command
 
-20 commands, 56 examples. Find the task in the list, copy the call, change the names.
+20 commands, 57 examples. Find the task in the list, copy the call, change the names.
 
 Names, paths and addresses are examples (`example.com`, `192.0.2.x`, `/srv/demo`). A secret is always a reference (`safe://…`, `file:…`, `env:…`), never a value.
 
@@ -124,7 +124,7 @@ aoex dnsm list records --zone example.net
 
 Result: Exit 0; 3 the zone, the configuration or the provider does not hold. Tested in [`read-zones-records`](../../specs/test/cli/wf/read-zones-records.yaml).
 
-**The provider; empty = the zone's (its file, dnsm.yaml); by its name**
+**With the provider; empty = the zone's (its file, dnsm.yaml); the one with this name**
 
 ```sh
 aoex dnsm list records --zone lab.example.net --provider c --name app
@@ -174,13 +174,13 @@ aoex dnsm show record --zone example.net --name demo --output json
 
 Shows: `--output json`. Checked against the command's parameters.
 
-**A call that is refused**
+**A call that ends with an error**
 
 ```sh
 aoex dnsm show record --zone example.net --name www.example.org.
 ```
 
-Shows: a call the command does not accept. Result: The text `does not lie in the zone example.net`. Tested in [`read-zones-records`](../../specs/test/cli/wf/read-zones-records.yaml).
+Shows: a call that fails. Result: The text `does not lie in the zone example.net`. Tested in [`read-zones-records`](../../specs/test/cli/wf/read-zones-records.yaml).
 
 ### dnsm show signing
 
@@ -210,7 +210,7 @@ aoex dnsm list steering --zone geo.example.net
 
 Result: Exit 0; 3 the provider is not read for policies. Tested in [`routing-policies`](../../specs/test/cli/wf/routing-policies.yaml).
 
-**The answer as JSON, for a script; by its name**
+**The answer as JSON, for a script; the one with this name**
 
 ```sh
 aoex dnsm list steering --zone geo.example.net --name api --output json
@@ -254,13 +254,13 @@ aoex dnsm plan zone --zone example.net --output json
 
 Shows: `--output json`. Tested in [`cloud-providers`](../../specs/test/cli/wf/cloud-providers.yaml).
 
-**A call that is refused**
+**A call that ends with an error**
 
 ```sh
 aoex dnsm plan zone --file /srv/demo/bad.yaml
 ```
 
-Shows: a call the command does not accept. Result: The text `priority 0 is the alias form: it takes no parameters`. Tested in [`zone-rights-types`](../../specs/test/cli/wf/zone-rights-types.yaml).
+Shows: a call that fails. Result: The text `priority 0 is the alias form: it takes no parameters`. Tested in [`zone-rights-types`](../../specs/test/cli/wf/zone-rights-types.yaml).
 
 ## Check
 
@@ -318,7 +318,7 @@ aoex dnsm check record --zone dnsm.example.com --name demo --type cname --output
 
 Shows: `--output json`. Checked against the command's parameters.
 
-**The one value expected**
+**With the one value expected**
 
 ```sh
 aoex dnsm check record --zone dnsm.example.com --name demo --type cname --value www.dnsm.example.com
@@ -344,7 +344,7 @@ aoex dnsm check zone --output json
 
 Shows: `--output json`. Checked against the command's parameters.
 
-**The zone; empty = the zone the file names**
+**With the zone; empty = the zone the file names**
 
 ```sh
 aoex dnsm check zone --zone dnsm.example.com
@@ -364,7 +364,7 @@ aoex dnsm apply zone --zone example.net
 
 Shows: `--zone`. Result: The dry run (the default) prints the plan and its digest. Tested in [`plan-apply-four-eyes`](../../specs/test/cli/wf/plan-apply-four-eyes.yaml).
 
-**Make the change; take the definition from a file**
+**Take the definition from a file**
 
 ```sh
 aoex dnsm apply zone --file /srv/demo/input.yaml --dry-run false
@@ -392,32 +392,35 @@ aoex dnsm create record --zone dnsm.example.com --name demo --type cname --value
 
 Result: Exit 0; 1 the provider refused the change; 3 refused. Checked against the command's parameters.
 
-**Make the change; The time to live, seconds**
+**With the time to live, seconds**
+
+```sh
+aoex dnsm create record --zone dnsm.example.com --name r1 --type A --value 192.0.2.71 --ttl 300
+```
+
+Shows: `--ttl`. Result: The text `the right: change on ao:dnsm:zone:lab.example.net`. Tested in [`zone-rights-types`](../../specs/test/cli/wf/zone-rights-types.yaml).
+
+**Make the change**
 
 ```sh
 aoex dnsm create record \
-  --zone dnsm.example.com \
-  --name www.example.com.example.net. \
-  --type a \
-  --value 192.0.2.7 \
+  --zone ddi.example.com \
+  --name app \
+  --type A \
+  --value 192.0.2.80 \
   --ttl 300 \
   --dry-run false
 ```
 
-Shows: `--ttl`, `--dry-run false`. Tested in [`record-changes-check`](../../specs/test/cli/wf/record-changes-check.yaml).
+Shows: `--dry-run false`. Tested in [`infoblox-wapi`](../../specs/test/cli/wf/infoblox-wapi.yaml).
 
-**The answer as JSON, for a script**
+**A call that ends with an error**
 
 ```sh
-aoex dnsm create record \
-  --zone dnsm.example.com \
-  --name demo \
-  --type cname \
-  --value 'hello from dnsm' \
-  --output json
+aoex dnsm create record --zone lab.example.net --name x --type A --value 192.0.2.1 --dry-run false
 ```
 
-Shows: `--output json`. Checked against the command's parameters.
+Shows: a call that fails. Result: The text `is held by 3 providers (a, b, c)`. Tested in [`multi-provider-views-drift`](../../specs/test/cli/wf/multi-provider-views-drift.yaml).
 
 ### dnsm delete record
 
@@ -432,18 +435,23 @@ Result: Exit 0; 1 the provider refused; 3 refused. Checked against the command's
 **Make the change**
 
 ```sh
-aoex dnsm delete record --zone dnsm.example.com --name signed --type DS --dry-run false
+aoex dnsm delete record --zone dnsm.example.com --name r1 --type A --dry-run false
 ```
 
-Shows: `--dry-run false`. Tested in [`rfc2136-bind`](../../specs/test/cli/wf/rfc2136-bind.yaml) (needs the real system).
+Shows: `--dry-run false`. Tested in [`zone-rights-types`](../../specs/test/cli/wf/zone-rights-types.yaml).
 
-**The answer as JSON, for a script**
+**Only this value**
 
 ```sh
-aoex dnsm delete record --zone dnsm.example.com --name demo --type cname --output json
+aoex dnsm delete record \
+  --zone dnsm.example.com \
+  --name www \
+  --type A \
+  --value 192.0.2.7 \
+  --dry-run false
 ```
 
-Shows: `--output json`. Checked against the command's parameters.
+Shows: `--value`. Tested in [`record-changes-check`](../../specs/test/cli/wf/record-changes-check.yaml).
 
 ## Change
 
@@ -483,6 +491,14 @@ aoex dnsm set ttl --zone dnsm.example.com --name demo --type cname --ttl 600
 
 Result: Exit 0; 1 the provider refused; 3 refused (no such set: DNSM1020E). Checked against the command's parameters.
 
+**Make the change**
+
+```sh
+aoex dnsm set ttl --zone dnsm.example.com --name www --type A --ttl 60 --dry-run false
+```
+
+Shows: `--dry-run false`. Result: The text `applied: set-ttl www A 192.0.2.7 300 → 60`. Tested in [`record-changes-check`](../../specs/test/cli/wf/record-changes-check.yaml).
+
 **The answer as JSON, for a script**
 
 ```sh
@@ -491,39 +507,32 @@ aoex dnsm set ttl --zone dnsm.example.com --name demo --type cname --ttl 600 --o
 
 Shows: `--output json`. Checked against the command's parameters.
 
-**The id of the approval another account granted for exactly this change**
-
-```sh
-aoex dnsm set ttl --zone dnsm.example.com --name demo --type cname --ttl 600 --changes-approval ap-1
-```
-
-Shows: `--changes-approval`. Checked against the command's parameters.
-
 ### dnsm set weight
 
 **The weight of one weighted record set**
 
 ```sh
-aoex dnsm set weight --zone geo.example.net --name demo --type cname --set-id ber --weight 0
+aoex dnsm set weight --zone geo.example.net --name www --type A --set-id ber --weight 0
 ```
 
-Result: Exit 0; 1 the provider refused; 3 refused. Checked against the command's parameters.
+Result: Exit 0; 1 the provider refused; 3 refused. Tested in [`routing-policies`](../../specs/test/cli/wf/routing-policies.yaml).
 
 **The answer as JSON, for a script**
 
 ```sh
 aoex dnsm set weight \
   --zone geo.example.net \
-  --name demo \
-  --type cname \
+  --name www \
+  --type A \
   --set-id ber \
   --weight 0 \
+  --dry-run false \
   --output json
 ```
 
-Shows: `--output json`. Checked against the command's parameters.
+Shows: `--dry-run false`, `--output json`. Result: JSON with `changes` = `0`. Tested in [`routing-policies`](../../specs/test/cli/wf/routing-policies.yaml).
 
-**The id of the approval another account granted for exactly this change**
+**With the id of the approval another account granted for exactly this change**
 
 ```sh
 aoex dnsm set weight \
@@ -549,7 +558,7 @@ aoex dnsm export zone --zone example.net
 
 Result: Exit 0; 3 refused. Tested in [`import-export`](../../specs/test/cli/wf/import-export.yaml).
 
-**From a day on**
+**Set the from**
 
 ```sh
 aoex dnsm export zone --zone lab.example.net --from desired
@@ -588,7 +597,7 @@ aoex dnsm import zone \
 
 Shows: `--from kubernetes`, `--cluster`, `--file`, `--dry-run true`. Result: The text `console`. Tested in [`import-export`](../../specs/test/cli/wf/import-export.yaml).
 
-**From a day on**
+**Set the from**
 
 ```sh
 aoex dnsm import zone --zone lab.example.net --from file --file /srv/demo/lab.example.net.zone

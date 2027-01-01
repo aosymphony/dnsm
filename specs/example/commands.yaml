@@ -11,7 +11,7 @@ commands:
     result: 'The dry run (the default) prints the plan and its digest'
     proof: run
     scenario: plan-apply-four-eyes
-  - title: 'Make the change; take the definition from a file'
+  - title: 'Take the definition from a file'
     call: 'aoex dnsm apply zone --file /srv/demo/input.yaml --dry-run false'
     shows: '`--file`, `--dry-run false`'
     proof: run
@@ -51,7 +51,7 @@ commands:
     call: 'aoex dnsm check record --zone dnsm.example.com --name demo --type cname --output json'
     shows: '`--output json`'
     proof: parsed
-  - title: 'The one value expected'
+  - title: 'With the one value expected'
     call: 'aoex dnsm check record --zone dnsm.example.com --name demo --type cname --value www.dnsm.example.com'
     shows: '`--value`'
     proof: parsed
@@ -65,7 +65,7 @@ commands:
     call: 'aoex dnsm check zone --output json'
     shows: '`--output json`'
     proof: parsed
-  - title: 'The zone; empty = the zone the file names'
+  - title: 'With the zone; empty = the zone the file names'
     call: 'aoex dnsm check zone --zone dnsm.example.com'
     shows: '`--zone`'
     proof: parsed
@@ -75,15 +75,24 @@ commands:
     shows: 'the shortest call'
     result: 'Exit 0; 1 the provider refused the change; 3 refused'
     proof: parsed
-  - title: 'Make the change; The time to live, seconds'
-    call: 'aoex dnsm create record --zone dnsm.example.com --name www.example.com.example.net. --type a --value 192.0.2.7 --ttl 300 --dry-run false'
-    shows: '`--ttl`, `--dry-run false`'
+  - title: 'With the time to live, seconds'
+    call: 'aoex dnsm create record --zone dnsm.example.com --name r1 --type A --value 192.0.2.71 --ttl 300'
+    shows: '`--ttl`'
+    result: 'The text `the right: change on ao:dnsm:zone:lab.example.net`'
     proof: run
-    scenario: record-changes-check
-  - title: 'The answer as JSON, for a script'
-    call: 'aoex dnsm create record --zone dnsm.example.com --name demo --type cname --value ''hello from dnsm'' --output json'
-    shows: '`--output json`'
-    proof: parsed
+    scenario: zone-rights-types
+  - title: 'Make the change'
+    call: 'aoex dnsm create record --zone ddi.example.com --name app --type A --value 192.0.2.80 --ttl 300 --dry-run false'
+    shows: '`--dry-run false`'
+    proof: run
+    scenario: infoblox-wapi
+  - title: 'A call that ends with an error'
+    call: 'aoex dnsm create record --zone lab.example.net --name x --type A --value 192.0.2.1 --dry-run false'
+    shows: 'a call that fails'
+    result: 'The text `is held by 3 providers (a, b, c)`'
+    proof: run
+    scenario: multi-provider-views-drift
+    refused: true
   delete record:
   - title: 'A record removed'
     call: 'aoex dnsm delete record --zone dnsm.example.com --name demo --type cname'
@@ -91,15 +100,15 @@ commands:
     result: 'Exit 0; 1 the provider refused; 3 refused'
     proof: parsed
   - title: 'Make the change'
-    call: 'aoex dnsm delete record --zone dnsm.example.com --name signed --type DS --dry-run false'
+    call: 'aoex dnsm delete record --zone dnsm.example.com --name r1 --type A --dry-run false'
     shows: '`--dry-run false`'
     proof: run
-    scenario: rfc2136-bind
-    live: true
-  - title: 'The answer as JSON, for a script'
-    call: 'aoex dnsm delete record --zone dnsm.example.com --name demo --type cname --output json'
-    shows: '`--output json`'
-    proof: parsed
+    scenario: zone-rights-types
+  - title: 'Only this value'
+    call: 'aoex dnsm delete record --zone dnsm.example.com --name www --type A --value 192.0.2.7 --dry-run false'
+    shows: '`--value`'
+    proof: run
+    scenario: record-changes-check
   export zone:
   - title: 'A zone''s records written out'
     call: 'aoex dnsm export zone --zone example.net'
@@ -107,7 +116,7 @@ commands:
     result: 'Exit 0; 3 refused'
     proof: run
     scenario: import-export
-  - title: 'From a day on'
+  - title: 'Set the from'
     call: 'aoex dnsm export zone --zone lab.example.net --from desired'
     shows: '`--from desired`'
     proof: run
@@ -130,7 +139,7 @@ commands:
     result: 'The text `console`'
     proof: run
     scenario: import-export
-  - title: 'From a day on'
+  - title: 'Set the from'
     call: 'aoex dnsm import zone --zone lab.example.net --from file --file /srv/demo/lab.example.net.zone'
     shows: '`--from file`'
     result: 'The text `imported lab.example.net: 7 record(s) from the zone file `'
@@ -173,7 +182,7 @@ commands:
     result: 'Exit 0; 3 the zone, the configuration or the provider does not hold'
     proof: run
     scenario: read-zones-records
-  - title: 'The provider; empty = the zone''s (its file, dnsm.yaml); by its name'
+  - title: 'With the provider; empty = the zone''s (its file, dnsm.yaml); the one with this name'
     call: 'aoex dnsm list records --zone lab.example.net --provider c --name app'
     shows: '`--provider`, `--name`'
     proof: run
@@ -195,7 +204,7 @@ commands:
     result: 'Exit 0; 3 the provider is not read for policies'
     proof: run
     scenario: routing-policies
-  - title: 'The answer as JSON, for a script; by its name'
+  - title: 'The answer as JSON, for a script; the one with this name'
     call: 'aoex dnsm list steering --zone geo.example.net --name api --output json'
     shows: '`--name`, `--output json`'
     proof: run
@@ -223,9 +232,9 @@ commands:
     shows: '`--output json`'
     proof: run
     scenario: cloud-providers
-  - title: 'A call that is refused'
+  - title: 'A call that ends with an error'
     call: 'aoex dnsm plan zone --file /srv/demo/bad.yaml'
-    shows: 'a call the command does not accept'
+    shows: 'a call that fails'
     result: 'The text `priority 0 is the alias form: it takes no parameters`'
     proof: run
     scenario: zone-rights-types
@@ -254,25 +263,30 @@ commands:
     shows: 'the shortest call'
     result: 'Exit 0; 1 the provider refused; 3 refused (no such set: DNSM1020E)'
     proof: parsed
+  - title: 'Make the change'
+    call: 'aoex dnsm set ttl --zone dnsm.example.com --name www --type A --ttl 60 --dry-run false'
+    shows: '`--dry-run false`'
+    result: 'The text `applied: set-ttl www A 192.0.2.7 300 → 60`'
+    proof: run
+    scenario: record-changes-check
   - title: 'The answer as JSON, for a script'
     call: 'aoex dnsm set ttl --zone dnsm.example.com --name demo --type cname --ttl 600 --output json'
     shows: '`--output json`'
     proof: parsed
-  - title: 'The id of the approval another account granted for exactly this change'
-    call: 'aoex dnsm set ttl --zone dnsm.example.com --name demo --type cname --ttl 600 --changes-approval ap-1'
-    shows: '`--changes-approval`'
-    proof: parsed
   set weight:
   - title: 'The weight of one weighted record set'
-    call: 'aoex dnsm set weight --zone geo.example.net --name demo --type cname --set-id ber --weight 0'
+    call: 'aoex dnsm set weight --zone geo.example.net --name www --type A --set-id ber --weight 0'
     shows: 'the shortest call'
     result: 'Exit 0; 1 the provider refused; 3 refused'
-    proof: parsed
+    proof: run
+    scenario: routing-policies
   - title: 'The answer as JSON, for a script'
-    call: 'aoex dnsm set weight --zone geo.example.net --name demo --type cname --set-id ber --weight 0 --output json'
-    shows: '`--output json`'
-    proof: parsed
-  - title: 'The id of the approval another account granted for exactly this change'
+    call: 'aoex dnsm set weight --zone geo.example.net --name www --type A --set-id ber --weight 0 --dry-run false --output json'
+    shows: '`--dry-run false`, `--output json`'
+    result: 'JSON with `changes` = `0`'
+    proof: run
+    scenario: routing-policies
+  - title: 'With the id of the approval another account granted for exactly this change'
     call: 'aoex dnsm set weight --zone geo.example.net --name demo --type cname --set-id ber --weight 0 --changes-approval ap-1'
     shows: '`--changes-approval`'
     proof: parsed
@@ -291,9 +305,9 @@ commands:
     call: 'aoex dnsm show record --zone example.net --name demo --output json'
     shows: '`--output json`'
     proof: parsed
-  - title: 'A call that is refused'
+  - title: 'A call that ends with an error'
     call: 'aoex dnsm show record --zone example.net --name www.example.org.'
-    shows: 'a call the command does not accept'
+    shows: 'a call that fails'
     result: 'The text `does not lie in the zone example.net`'
     proof: run
     scenario: read-zones-records
