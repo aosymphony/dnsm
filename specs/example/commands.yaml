@@ -6,20 +6,20 @@ family: dnsm
 commands:
   apply zone:
   - title: 'Make the provider hold what the zone''s desired-state file says'
-    call: 'aoex dnsm apply zone'
-    shows: 'the shortest call'
+    call: 'aoex dnsm apply zone --zone example.net'
+    shows: '`--zone`'
     result: 'The dry run (the default) prints the plan and its digest'
-    proof: parsed
-  - title: 'Make the change; The zone; empty = the zone the file names'
-    call: 'aoex dnsm apply zone --zone example.net --dry-run false'
-    shows: '`--zone`, `--dry-run false`'
-    proof: run
-    scenario: cloud-providers
-  - title: 'Take the definition from a file'
-    call: 'aoex dnsm apply zone --file /srv/demo/input.yaml --dry-run false'
-    shows: '`--file`'
     proof: run
     scenario: plan-apply-four-eyes
+  - title: 'Make the change; take the definition from a file'
+    call: 'aoex dnsm apply zone --file /srv/demo/input.yaml --dry-run false'
+    shows: '`--file`, `--dry-run false`'
+    proof: run
+    scenario: plan-apply-four-eyes
+  - title: 'The answer as JSON, for a script'
+    call: 'aoex dnsm apply zone --output json'
+    shows: '`--output json`'
+    proof: parsed
   check dnssec:
   - title: 'The zone''s DNSSEC'
     call: 'aoex dnsm check dnssec --zone dnsm.example.com'

@@ -359,26 +359,26 @@ Shows: `--zone`. Checked against the command's parameters.
 **Make the provider hold what the zone's desired-state file says**
 
 ```sh
-aoex dnsm apply zone
+aoex dnsm apply zone --zone example.net
 ```
 
-Result: The dry run (the default) prints the plan and its digest. Checked against the command's parameters.
+Shows: `--zone`. Result: The dry run (the default) prints the plan and its digest. Tested in [`plan-apply-four-eyes`](../../specs/test/cli/wf/plan-apply-four-eyes.yaml).
 
-**Make the change; The zone; empty = the zone the file names**
-
-```sh
-aoex dnsm apply zone --zone example.net --dry-run false
-```
-
-Shows: `--zone`, `--dry-run false`. Tested in [`cloud-providers`](../../specs/test/cli/wf/cloud-providers.yaml).
-
-**Take the definition from a file**
+**Make the change; take the definition from a file**
 
 ```sh
 aoex dnsm apply zone --file /srv/demo/input.yaml --dry-run false
 ```
 
-Shows: `--file`. Tested in [`plan-apply-four-eyes`](../../specs/test/cli/wf/plan-apply-four-eyes.yaml).
+Shows: `--file`, `--dry-run false`. Tested in [`plan-apply-four-eyes`](../../specs/test/cli/wf/plan-apply-four-eyes.yaml).
+
+**The answer as JSON, for a script**
+
+```sh
+aoex dnsm apply zone --output json
+```
+
+Shows: `--output json`. Checked against the command's parameters.
 
 ## Make & delete
 
